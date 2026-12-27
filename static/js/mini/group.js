@@ -55,9 +55,9 @@ export function startGroup({ group = '', collection = '' }) {
     el.fill.style.width = `${Math.max(0, Math.min(100, data.percent))}%`;
     el.bar.setAttribute('aria-valuenow', String(Math.round(data.percent)));
     el.chips.replaceChildren(...groupChips(data).map(chip => h('span', { class: 'gr-chip', dataset: { tone: chip.tone }, text: chip.text })));
-    const bot = data.waiting_for === 'bot';
+    const bot = Boolean(data.waiting_for);
     setHidden(el.bot, !bot);
-    if (bot) setText(el['bot-text'], botText(data.bot_wait_seconds));
+    if (bot) setText(el['bot-text'], botText(data.bot_wait_seconds, data.waiting_for));
     el.current.replaceChildren(...data.current.map(item => h('li', { class: 'gr-item' },
       h('span', { class: 'gr-item-name', text: item.filename, title: item.filename }),
       h('span', { class: 'gr-item-info', text: currentLine(item) }))));

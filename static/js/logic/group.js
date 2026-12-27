@@ -134,15 +134,16 @@ const STATUS = { active: ['İndiriliyor', 'accent'], paused: ['Duraklatıldı', 
   completed: ['Bitti', 'success'], cancelled: ['İptal edildi', 'muted'] };
 
 export function groupStatus(group) {
-  if (group?.waiting_for === 'bot') return { text: 'YouTube bekleniyor', tone: 'warning' };
+  if (group?.waiting_for) return { text: 'YouTube bekleniyor', tone: 'warning' };
   const [text, tone] = STATUS[group?.status] || ['—', 'muted'];
   return { text, tone };
 }
 
 /** Text of the "not a bot" note; '' when YouTube answers normally. */
-export function botText(wait) {
+export function botText(wait, reason = 'bot') {
   const seconds = Math.max(0, Math.round(Number(wait) || 0));
   const when = seconds > 0 ? `${formatEta(seconds, 'birazdan')} sonra kendiliğinden yeniden denenecek` : 'şimdi bir video deneniyor';
+  if (reason === 'limit') return `YouTube çok sık istek geldiğini söyledi; ${when}. Hiçbir video kaybolmaz, sırada bekler.`;
   return `YouTube bu bağlantıdan “bot değilim” doğrulaması istiyor; ${when}. Hiçbir video kaybolmaz, sırada bekler.`;
 }
 

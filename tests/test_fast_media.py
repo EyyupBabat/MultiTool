@@ -443,7 +443,7 @@ class ReadAheadTests(unittest.TestCase):
         self.assertEqual(info, {'id': 'x'})
         self.assertTrue(messages)
 
-    def test_caption_429_waits_and_never_becomes_whisper_work(self):
+    def test_caption_429_waits_and_is_reported(self):
         info = {'subtitles': {'tr': [{'ext': 'json3', 'url': 'https://example.org/c'}]}}
         answers = [captions.CaptionsLimited('429'), CaptionTests.JSON3]
 
@@ -460,12 +460,13 @@ class ReadAheadTests(unittest.TestCase):
             job = fast_media._CaptionJob(info, 't')
             self.assertIsNone(job.result(lambda: None))
             self.assertTrue(job.limited)
-            with self.assertRaises(fast_media.DownloadFailed):
-                fast_media._captions_patiently(info, 't', (0.02,), lambda: None, lambda text: None)
+            with self.assertRaises(fast_media.SourceBusy):
+                fast_media._transcript_of(info, 't')
 
     def test_caption_requests_are_spaced_and_pause_after_a_429(self):
         track = captions.Track('tr', 'https://example.org/c', 'json3', False)
         self.addCleanup(setattr, captions, '_next_at', 0.0)
+        self.addCleanup(captions.cooldown.answered)
         with patch.object(captions, '_next_at', 0.0), patch.object(captions, 'SPACING', 0.05):
             with patch.object(captions, '_fetch', return_value='x'):
                 started = time.monotonic()

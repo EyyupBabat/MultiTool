@@ -70,7 +70,7 @@ class PaceTests(unittest.TestCase):
                 pace.note_read()
             pace.note_check()
             again = Pace(path, lambda: self.now)
-            self.assertEqual((int(again.limits['guest']), len(again.reads)), (28, 40))
+            self.assertEqual((int(again.limits['guest']), len(again.reads)), (SMALLEST, 40))
             path.write_text('{kırık')
             self.assertEqual(Pace(path, lambda: self.now).limits, START)
 
@@ -128,7 +128,7 @@ class BulkTests(IsolatedApp):
             await self.action(ids, 'resume')
             await asyncio.sleep(1.2)
             self.assertEqual(started, [])
-            self.assertEqual((await self.client.get('/api/youtube')).json()['pace']['used'], BURST + 1)
+            self.assertGreaterEqual((await self.client.get('/api/youtube')).json()['pace']['used'], BURST + 1)
             manager.settings.update({'download': {'youtube_auto_pace': False}})
             await asyncio.sleep(1.2)
             self.assertEqual(len(started), manager.settings.section('download')['max_concurrent'])

@@ -4,7 +4,7 @@ yt-dlp's documentation puts YouTube's limit at about 300 videos an hour for a gu
 2000 for a signed-in session, and recommends 5–10 seconds between downloads
 (https://github.com/yt-dlp/yt-dlp/wiki/Extractors). MultiTool stays below that:
 
-* a few videos at once are never slowed down (``BURST``);
+* the first few videos are never slowed down (``BURST``);
 * after that the pause between videos grows with what was read in the last hour and the
   hour's budget is never exceeded;
 * when the check appears anyway, the number read in the hour before it becomes the new
@@ -27,8 +27,9 @@ from typing import Any, Callable
 HOUR = 3600.0
 KNOWN = {'guest': 300, 'session': 2000}      # documented limits per hour
 START = {'guest': 240, 'session': 720}       # what MultiTool allows itself (an account is worth more care)
-SMALLEST = 12
-BURST = 8
+SMALLEST = 30                                # an hour, even after checks
+LEARN_FROM = 6                               # a check after fewer pages says nothing about numbers
+BURST = 3                                    # videos read without any pause
 MIN_GAP, MAX_GAP = 5.0, 10.0
 SAFETY = 0.7                                 # of what was read before a check
 RECOVERY = 1.15                              # per clean hour
@@ -115,7 +116,7 @@ class Pace:
             self.checked_at = self.grown_at = now
             count = len(self.reads)
             # An address that asks right away (a busy VPN exit) says nothing about numbers.
-            if count >= SMALLEST:
+            if count >= LEARN_FROM:
                 self.learned[self.mode] = {'count': count, 'at': now}
                 self.limits[self.mode] = max(SMALLEST, min(self.limits[self.mode], count * SAFETY))
             self._save()
@@ -125,7 +126,10 @@ class Pace:
         """Pause before the ``position``-th video of an hour."""
         if position < BURST:
             return 0.0
-        return min(MAX_GAP, MIN_GAP + (MAX_GAP - MIN_GAP) * position / max(1.0, limit))
+        gap = min(MAX_GAP, MIN_GAP + (MAX_GAP - MIN_GAP) * position / max(1.0, limit))
+        # Where YouTube asked early, spread the smaller budget over the hour instead of
+        # spending it at once and standing still for the rest.
+        return max(gap, 0.6 * HOUR / limit) if limit < START['guest'] / 2 else gap
 
     def wait(self) -> float:
         """Seconds until the next page may be asked for (0 = now)."""

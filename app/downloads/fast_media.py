@@ -31,10 +31,12 @@ import threading
 import time
 from typing import Any, Callable
 
+import httpx
+
 from . import captions, enrich, ytinfo
 from .files import sanitize_filename
 from .segmented import (MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, RateLimiter,
-                        SegmentedDownloader, display_segments, Segment)
+                        SegmentedDownloader, SourceBusy, display_segments, Segment)
 
 YOUTUBE_REQUEST = 10 * 1024 * 1024
 HTTP_PROTOCOLS = {'https', 'http'}
@@ -193,7 +195,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
                    stall_timeout: float = STALL_TIMEOUT, min_split: int = MIN_SPLIT,
                    extract: Callable[..., dict] | None = None,
                    ffmpeg: str | None = None, on_info: Callable[[dict], None] | None = None,
-                   extras: dict | None = None) -> FastResult:
+                   extras: dict | None = None, track: dict | None = None) -> FastResult:
     """Download one page video / audio / transcript; see the module docstring.
 
     ``on_info`` gets the page info as soon as it is known; ``extras`` are the
@@ -212,6 +214,16 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
         if reason:
             raise DownloadStopped(reason)
 
+    if kind == 'transcript' and (saved := captions.usable_track(track)):
+        # Found on an earlier try; only the caption server had asked to wait.
+        title = str(track.get('title') or 'medya')
+        try:
+            files = _transcript_of({}, title, saved)
+        except httpx.HTTPStatusError:
+            pass        # the signed address expired: read the page again
+        else:
+            path, note = _transcript_only(files, work_dir)
+            return FastResult(path=path, title=title, info={'title': title}, note=note)
     if not ytinfo.cached(url):
         update(message='Kaynak inceleniyor…')
     info = _extract_patiently(lambda: extract(url, page_url, headers), update, check_stop)
@@ -221,8 +233,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
         on_info(info)
     result = FastResult(path=None, title=title, info=info)
     if kind == 'transcript':
-        files = _captions_patiently(info, title, CAPTION_WAITS, check_stop,
-                                    lambda text: update(message=text))
+        files = _transcript_of(info, title)
         result.path, note = _transcript_only(files, work_dir)
         result.note = note
         return result
@@ -255,6 +266,8 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
                     info = extract(url, page_url, headers, refresh=True)
                 except ytinfo.BotCheck as exc:
                     raise BotBlocked(str(exc), permanent=False) from None
+                except ytinfo.RateLimited as exc:
+                    raise SourceBusy(str(exc), 'pages') from None
                 selected = ytinfo.select_formats(info, config)
                 fresh = {s.format_id: s for s in plan(selected, kind)}
                 streams = [fresh.get(s.format_id, s) for s in streams]
@@ -265,8 +278,9 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
     track = None
     if subtitles:
         files_found = subtitles.result(check_stop)
-        if subtitles.limited:      # the track exists: no speech-to-text, just say so
+        if subtitles.limited:      # the manager may let speech-to-text write it instead
             result.note = f'{result.note} Altyazı alınamadı: {CAPTIONS_LIMITED}'.strip()
+            result.captions_missing = True
         else:
             track = _add_transcript(files_found, work_dir, result)
     update(status='merging', message='Akışlar birleştiriliyor (yeniden kodlama yok)…', speed_bps=0,
@@ -312,6 +326,8 @@ def _extract_patiently(extract: Callable[[], dict], update: Callable[..., None],
             return extract()
         except ytinfo.BotCheck as exc:
             raise BotBlocked(str(exc), permanent=False) from None
+        except ytinfo.RateLimited as exc:
+            raise SourceBusy(str(exc), 'pages') from None
         except ytinfo.NothingOffered as exc:
             raise DownloadFailed(str(exc), permanent=False) from None
         except ValueError:
@@ -339,8 +355,7 @@ def _check_space(streams: list[Stream], work_dir: Path, *, merge: bool) -> None:
                              f'{free / 1024 ** 3:.1f} GB boş.', permanent=True)
 
 
-CAPTION_WAITS = (25.0, 60.0, 120.0)        # transcript only: it is all the user asked for
-CAPTION_WAITS_VIDEO = (25.0,)              # next to a video: do not hold the video back for long
+CAPTION_WAITS_VIDEO = (65.0,)              # next to a video: do not hold the video back for long
 CAPTIONS_LIMITED = 'Kaynak altyazı isteklerini geçici olarak sınırladı; birkaç dakika sonra yeniden dene.'
 
 
@@ -358,6 +373,15 @@ def _captions_patiently(info: dict, title: str, waits: tuple[float, ...], check_
             say(f'Altyazı sunucusu çok sık istek diyor; {int(left) + 1} sn sonra yeniden denenecek…')
             time.sleep(min(1.0, left))
     raise AssertionError('unreachable')
+
+
+def _transcript_of(info: dict, title: str, track: captions.Track | None = None) -> dict | None:
+    """The transcript alone: a refusal goes back to the queue, which knows when to ask again."""
+    try:
+        return captions.transcript_files(info, title, track)
+    except captions.CaptionsLimited as limited:
+        saved = captions.saved_track(limited.track, title) if limited.track else None
+        raise SourceBusy(CAPTIONS_LIMITED, 'captions', saved) from None
 
 
 class _CaptionJob:

@@ -64,11 +64,13 @@ import shutil
 import threading
 import time
 from typing import Any, Callable
+from urllib.parse import urlsplit
 import uuid
 
 from .. import desktop, network
 from ..paths import downloads_directory
 from ..settings import SettingsStore, atomic_write_json
+from ..transfer import is_network_error
 from .categories import FOLDER_NAMES, category_for, is_direct_file_name
 from .files import choose_filename, filename_from_url, publish_file, sanitize_filename
 from . import captions, estimate, fast_media, ytinfo
@@ -76,7 +78,7 @@ from .archive import Archive
 from .pace import Pace
 from .media_task import detect_direct, run_media_download
 from .segmented import (MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, HTTPStatusFailure, RateLimiter,
-                        SegmentedDownloader, build_headers, make_client, probe_url, rebind_state)
+                        SegmentedDownloader, SourceBusy, build_headers, make_client, probe_url, rebind_state)
 from .stats import StatsStore
 
 RUNNING = frozenset({'probing', 'downloading', 'merging'})
@@ -111,10 +113,20 @@ V31_DEFAULTS: dict[str, Any] = {'speed_limit_kbps': 0, 'in_queue': False, 'route
                                 'awaiting_folder': False, 'extra_files': [], 'group': None, 'transcript_job': None,
                                 'user_target_dir': '', 'name_prefix': '', 'folder_batch': '',
                                 # v3.5
-                                'estimated_bytes': None, 'bot_waits': 0}
+                                'estimated_bytes': None, 'bot_waits': 0,
+                                # v3.8
+                                'caption_track': None, 'auto_connections': False}
 AWAITING_FOLDER = 'Kaydedilecek yeri seç: klasörü seçince indirme başlar.'
 BOT_WAITING = 'YouTube “bot değilim” doğrulaması istiyor; sırada bekliyor, kendiliğinden yeniden denenecek.'
-MAX_BOT_WAITS = 24         # tries of one video before it is given up
+LIMIT_WAITING = {
+    'captions': 'YouTube altyazı isteklerini bir süreliğine sınırladı; sırada bekliyor, kendiliğinden sürecek.',
+    'pages': 'YouTube istekleri bir süreliğine sınırladı; sırada bekliyor, kendiliğinden sürecek.',
+}
+HELD_UP = ('bot değilim', 'sınırladı')     # errors of older versions that waiting would have solved
+WHISPER_AFTER = 2          # refusals in a row before speech-to-text takes over from captions
+INTERRUPTED = 'Uygulama kapandığı için duraklatıldı; devam ettirebilirsin.'
+MAX_BOT_WAITS = 48         # tries of one video before it is given up
+MOST_CONNECTIONS = 24      # adaptive growth never goes beyond this
 MEDIA_CATEGORIES = {'video': 'video', 'audio': 'audio', 'transcript': 'document'}
 LIGHT_SLOTS = 4            # transcript-only downloads at the same time
 READ_AHEAD = 4             # queued page videos whose pages are read in advance…
@@ -233,7 +245,10 @@ class DownloadManager:
         self._youtube_next = 0.0
         self.pace = Pace(root.parent / 'pace.json')
         ytinfo.set_pace(self.pace)
+        for cooldown in (ytinfo.bot, ytinfo.pages, captions.cooldown):
+            cooldown.remember_in(root.parent)
         self._speed = 0.0                               # usual total speed, see typical_speed()
+        self.fastest: dict[str, int] = {}               # host → connections that were fastest there
         self.archive = Archive(root.parent / 'archive.json')
         self._set_browser(settings.section('download')['youtube_browser'])
         # Speech-to-text fallback for videos without captions: (audio file, title) → job id.
@@ -258,9 +273,15 @@ class DownloadManager:
                     record['checksum'] = None
                 if isinstance(record.get('scan'), dict) and record['scan'].get('status') == 'running':
                     record['scan'] = None
-                if record.get('status') in RUNNING:
+                interrupted = record.get('status') in RUNNING or \
+                    (record.get('status') == 'paused' and record.get('message') == INTERRUPTED)
+                if interrupted and record.get('group'):
+                    # Part of a list: goes on by itself like the ones still waiting.
+                    record.update(status='queued', speed_bps=0, eta_seconds=None, active_connections=0,
+                                  message='Uygulama yeniden açıldı; kaldığı yerden sürecek.')
+                elif record.get('status') in RUNNING:
                     record.update(status='paused', speed_bps=0, eta_seconds=None, active_connections=0,
-                                  message='Uygulama kapandığı için duraklatıldı; devam ettirebilirsin.')
+                                  message=INTERRUPTED)
                 self.records[record['id']] = record
                 self._index(record)
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -327,10 +348,9 @@ class DownloadManager:
         result['in_queue'] = bool(record.get('in_queue'))
         result['route_label'] = record.get('route_label') or ''
         result['queue_position'] = positions.get(record['id'])
-        waiting = record.get('status') == 'queued' and self._is_youtube(record) and ytinfo.bot_blocked()
-        result['waiting_for'] = 'bot' if waiting else ''
-        if waiting:
-            result['message'] = BOT_WAITING
+        result['waiting_for'] = self._waiting_for(record)
+        if result['waiting_for']:
+            result['message'] = BOT_WAITING if result['waiting_for'] == 'bot' else LIMIT_WAITING[self._busy_lane(record)]
         result['elapsed_seconds'] = round(elapsed, 1)
         # While running, wait half a second before showing an average (first samples are noisy);
         # a finished download always reports its real average, even a very fast one.
@@ -499,6 +519,8 @@ class DownloadManager:
             'total_bytes': None,
             'downloaded_bytes': 0, 'speed_bps': 0, 'eta_seconds': None,
             'connections': connections or defaults['connections'], 'active_connections': 0,
+            # The number shown in a dialog is the starting point too, unless the user changed it there.
+            'auto_connections': defaults['auto_connections'] and connections in (None, defaults['connections']),
             'resumable': kind == 'media', 'segments': [], 'media': media_choice if kind == 'media' else None,
             'error': None, 'saved_path': None,
             'message': AWAITING_FOLDER if awaiting_folder else 'Sıraya alındı.' if start else QUEUE_WAITING,
@@ -947,7 +969,7 @@ class DownloadManager:
             eta = max(eta, self.pace.seconds_for(unread))
         active = counts['running'] + counts['waiting']
         wanted = len(totals)
-        bot = any(r['status'] == 'queued' and self._is_youtube(r) for r in records) and ytinfo.bot_blocked()
+        held = next((r for r in records if self._waiting_for(r)), None)
         ordered = sorted(records, key=lambda r: (r.get('group') or {}).get('index') or 0)
         return {
             'id': id, 'title': str(ordered[0]['group'].get('title') or 'Liste'), 'total': len(records),
@@ -957,7 +979,7 @@ class DownloadManager:
             'percent': round(100 * fractions / wanted, 1) if wanted else 0.0,
             'status': 'active' if active else 'paused' if counts['paused'] else 'failed' if counts['failed'] else
                       'completed' if counts['completed'] else 'cancelled',
-            'waiting_for': 'bot' if bot else '', 'bot_wait_seconds': int(ytinfo.bot_wait_left()) if bot else 0,
+            'waiting_for': self._waiting_for(held) if held else '', 'bot_wait_seconds': self._wait_left(held) if held else 0,
             'folder': ordered[0].get('target_dir') or '', 'kind': (ordered[0].get('media_request') or {}).get('kind') or '',
             'created_at': min(r['created_at'] for r in records),
             'current': [{'id': r['id'], 'filename': r['filename'], 'status': r['status'],
@@ -970,19 +992,24 @@ class DownloadManager:
 
     def youtube_status(self) -> dict[str, Any]:
         with self.lock:
-            waiting = sum(1 for r in self.records.values() if r['status'] == 'queued' and self._is_youtube(r))
-            failed = sum(1 for r in self.records.values()
-                         if r['status'] == 'failed' and self._is_youtube(r) and 'bot değilim' in str(r.get('error')))
-        blocked = ytinfo.bot_blocked()
-        return {'blocked': blocked, 'wait_seconds': int(ytinfo.bot_wait_left()), 'waiting': waiting if blocked else 0,
-                'failed': failed, 'browser': ytinfo.browser() or 'none', 'pace': self.pace.status()}
+            held = [r for r in self.records.values() if self._waiting_for(r)]
+            failed = sum(1 for r in self.records.values() if self._was_held_up(r))
+            wait = max((self._wait_left(r) for r in held), default=0)
+            reason = self._waiting_for(held[0]) if held else 'bot' if ytinfo.bot_blocked() else ''
+        return {'blocked': bool(reason), 'reason': reason, 'wait_seconds': wait or int(ytinfo.bot_wait_left()),
+                'waiting': len(held), 'failed': failed, 'browser': ytinfo.browser() or 'none', 'pace': self.pace.status()}
+
+    def _was_held_up(self, record: dict[str, Any]) -> bool:
+        return record['status'] == 'failed' and self._is_youtube(record) \
+            and any(text in str(record.get('error')) for text in HELD_UP)
 
     def youtube_retry(self) -> dict[str, Any]:
         """Try YouTube now (one video first), including the ones the check had failed before."""
-        ytinfo.bot_try_now()
+        for cooldown in (ytinfo.bot, ytinfo.pages, captions.cooldown):
+            cooldown.try_now()
         with self.wake:
             for id, record in list(self.records.items()):
-                if record['status'] == 'failed' and self._is_youtube(record) and 'bot değilim' in str(record.get('error')):
+                if self._was_held_up(record):
                     self.retry(id)
             for record in self.records.values():
                 record['bot_waits'] = 0
@@ -1162,14 +1189,48 @@ class DownloadManager:
         then a single try, and the user's own pause between videos."""
         if not self._is_youtube(record):
             return True
-        if ytinfo.bot_blocked() and (ytinfo.bot_wait_left() > 0 or self._reading):
-            return False
+        light = self._is_light(record)
+        saved = light and captions.usable_track(record.get('caption_track')) is not None
+        if light and captions.cooldown.active and not self._whisper_instead(record):
+            if captions.cooldown.left() > 0 or self._reading or any(self._is_light(self.records.get(id)) for id in self.tasks):
+                return False
+        if saved and captions.cooldown.left() <= 0:
+            return True         # needs no page
+        for cooldown in (ytinfo.bot, ytinfo.pages):
+            if cooldown.active and (cooldown.left() > 0 or self._reading):
+                return False
         if time.monotonic() < self._youtube_next:
             return False
         if not self.settings.section('download')['youtube_auto_pace'] or ytinfo.has(record['url']):
             return True
         # One page at a time once more than a handful was read, below YouTube's hourly limit.
         return self.pace.wait() <= 0 and (not self._reading or self.pace.relaxed())
+
+    def _whisper_instead(self, record: dict[str, Any]) -> bool:
+        """Captions stay refused: speech-to-text may write this transcript from the sound."""
+        return bool(self.transcriber and (record.get('media_request') or {}).get('whisper_fallback')
+                    and captions.cooldown.streak >= WHISPER_AFTER)
+
+    def _busy_lane(self, record: dict[str, Any]) -> str:
+        if ytinfo.pages.active:
+            return 'pages'
+        if self._is_light(record) and captions.cooldown.active and not self._whisper_instead(record):
+            return 'captions'
+        return ''
+
+    def _waiting_for(self, record: dict[str, Any]) -> str:
+        """Why a queued video does not start: ``bot`` check, request ``limit`` or nothing special."""
+        if record.get('status') != 'queued' or not self._is_youtube(record):
+            return ''
+        return 'bot' if ytinfo.bot_blocked() else 'limit' if self._busy_lane(record) else ''
+
+    def _wait_left(self, record: dict[str, Any]) -> int:
+        kind = self._waiting_for(record)
+        if kind == 'bot':
+            return int(ytinfo.bot_wait_left())
+        if kind == 'limit':
+            return int(ytinfo.pages.left() if ytinfo.pages.active else captions.cooldown.left())
+        return 0
 
     def _measure_speed(self) -> None:
         """Usual total speed while downloading (a slow moving average; lock held)."""
@@ -1250,12 +1311,14 @@ class DownloadManager:
         except DownloadNotFound:
             pass
         except BotBlocked as failure:
-            self._bot_blocked(id, task, str(failure))
+            self._held_up(id, task, str(failure), BOT_WAITING)
+        except SourceBusy as failure:
+            self._held_up(id, task, str(failure), LIMIT_WAITING[failure.lane], failure.track)
         except DownloadFailed as failure:
             self._failed(id, task, str(failure), network_failure=failure.network)
         except Exception as exc:  # noqa: BLE001 - recorded on the item
             logging.exception('İndirme hatası')
-            self._failed(id, task, f'İndirme tamamlanamadı ({type(exc).__name__}).')
+            self._failed(id, task, f'İndirme tamamlanamadı ({type(exc).__name__}).', network_failure=is_network_error(exc))
         finally:
             with self.wake:
                 if self.tasks.get(id) is task:
@@ -1271,9 +1334,12 @@ class DownloadManager:
 
     def _run_file(self, id: str, task: Task, record: dict, headers: dict[str, str]) -> None:
         directory = self.directory(id)
+        host = (urlsplit(record['url']).hostname or '').lower()
+        most = MOST_CONNECTIONS if record.get('auto_connections') else 0
+        start = min(MOST_CONNECTIONS, max(record['connections'], self.fastest.get(host, 0))) if most else record['connections']
         engine = SegmentedDownloader(
             record['url'], directory / 'download.mtpart', directory / 'download.mtstate', headers=headers,
-            connections=record['connections'], limiter=self.limiter, limit=self._limit_for(id),
+            connections=start, max_connections=most, limiter=self.limiter, limit=self._limit_for(id),
             min_split=self.min_split,
             on_progress=lambda snapshot: self._task_update(id, task, **snapshot),
             on_message=lambda text: self._task_update(id, task, message=text),
@@ -1287,11 +1353,16 @@ class DownloadManager:
         elif '.' not in filename.strip('.'):
             filename = choose_filename(suggested=filename, content_type=probe.content_type)
         category = category_for(filename, probe.content_type)
-        connections = record['connections'] if fields['resumable'] else 1
+        connections = start if fields['resumable'] else 1
         target = str(self._target_directory(category, record))
         self._task_update(id, task, **fields, filename=filename, category=category, status='downloading',
                           target_dir=target, message=self._downloading_message(target, single=connections == 1))
         engine.run()
+        if most and host:
+            self.fastest.pop(host, None)
+            self.fastest[host] = engine.best_connections
+            while len(self.fastest) > 200:
+                self.fastest.pop(next(iter(self.fastest)))
         if task.stop:
             raise DownloadStopped(task.stop)
         self._finish(id, task, directory / 'download.mtpart', filename, category)
@@ -1356,8 +1427,12 @@ class DownloadManager:
                 update=lambda **fields: self._task_update(id, task, **fields),
                 should_stop=self._stop_reason(task), limiter=self.limiter, limit=self._limit_for(id),
                 stall_timeout=self.stall_timeout, min_split=self.min_split,
-                on_info=lambda info: self._page_read(id, task, info), extras=enrichment)
-        except fast_media.NoCaptions:
+                on_info=lambda info: self._page_read(id, task, info), extras=enrichment,
+                track=record.get('caption_track'))
+        except (fast_media.NoCaptions, SourceBusy) as reason:
+            limited = isinstance(reason, SourceBusy)
+            if limited and (reason.lane != 'captions' or not self._whisper_instead(record)):
+                raise
             if not (media.get('whisper_fallback') and self.transcriber):
                 raise DownloadFailed('Bu videoda altyazı yok. Transkript için “Altyazı yoksa Whisper” seçeneğini aç.',
                                      permanent=True) from None
@@ -1368,7 +1443,7 @@ class DownloadManager:
                 update=lambda **fields: self._task_update(id, task, **fields),
                 should_stop=self._stop_reason(task), limiter=self.limiter, limit=self._limit_for(id),
                 stall_timeout=self.stall_timeout, min_split=self.min_split)
-            self._transcribe_and_finish(id, task, result.path, result.title)
+            self._transcribe_and_finish(id, task, result.path, result.title, limited=limited)
             shutil.rmtree(directory, ignore_errors=True)
             return
         if task.stop:
@@ -1403,7 +1478,8 @@ class DownloadManager:
             logging.exception('Transkripsiyon işi oluşturulamadı')
             return None
 
-    def _transcribe_and_finish(self, id: str, task: Task, audio: Path | None, title: str) -> None:
+    def _transcribe_and_finish(self, id: str, task: Task, audio: Path | None, title: str,
+                               limited: bool = False) -> None:
         job = self._send_to_transcriber(audio, title)
         if not job:
             raise DownloadFailed('Altyazı yok ve ses transkripsiyon kuyruğuna eklenemedi.', permanent=False)
@@ -1411,7 +1487,8 @@ class DownloadManager:
             raise DownloadStopped(task.stop)
         self._task_update(id, task, status='completed', saved_path=None, network_failure=False, speed_bps=0,
                           eta_seconds=0, active_connections=0, error=None, finished_at=now(), transcript_job=job,
-                          message='Altyazı yoktu; ses Whisper ile yazıya dökülmek üzere Transkriptler kuyruğuna eklendi.')
+                          message=('YouTube altyazıyı sınırladı' if limited else 'Altyazı yoktu') +
+                                  '; ses Whisper ile yazıya dökülmek üzere Transkriptler kuyruğuna eklendi.')
 
     def _run_media_ytdlp(self, id: str, task: Task, record: dict, headers: dict[str, str],
                          transcript_only: bool = False) -> None:
@@ -1571,13 +1648,16 @@ class DownloadManager:
                 return
             if record['status'] == 'queued':  # resumed again before the worker exited
                 return
-            message = ('Uygulama kapandığı için duraklatıldı; devam ettirebilirsin.' if reason == 'shutdown'
+            message = (INTERRUPTED if reason == 'shutdown'
                        else record.get('message') or 'Duraklatıldı.')
             self._update(id, status='paused', speed_bps=0, eta_seconds=None, active_connections=0, message=message)
 
-    def _bot_blocked(self, id: str, task: Task, message: str) -> None:
+    def _held_up(self, id: str, task: Task, message: str, waiting: str, track: dict | None = None) -> None:
         """Back into the queue (behind the others) until YouTube answers again."""
-        ytinfo.note_bot_check()
+        if waiting == BOT_WAITING:
+            ytinfo.note_bot_check()
+        elif waiting == LIMIT_WAITING['pages']:
+            ytinfo.pages.refused()
         with self.wake:
             record = self.records.get(id)
             if record is None or task.stop:
@@ -1587,8 +1667,8 @@ class DownloadManager:
             if waits > MAX_BOT_WAITS:
                 self._failed(id, task, message)
                 return
-            self._update(id, status='queued', message=BOT_WAITING, error=None, bot_waits=waits, speed_bps=0,
-                         eta_seconds=None, active_connections=0)
+            self._update(id, status='queued', message=waiting, error=None, bot_waits=waits, speed_bps=0,
+                         eta_seconds=None, active_connections=0, caption_track=track or record.get('caption_track'))
             self._read_ahead_done.discard(id)
 
     def _failed(self, id: str, task: Task, message: str, network_failure: bool = False) -> None:
@@ -1618,6 +1698,13 @@ class DownloadManager:
             except Exception:  # noqa: BLE001
                 logging.exception('Ağ izleyicisi hatası')
 
+    @staticmethod
+    def _seconds_since(stamp: str | None) -> float:
+        try:
+            return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp or '')).total_seconds()
+        except (TypeError, ValueError):
+            return 0.0
+
     def _resume_network_failures(self) -> int:
         with self.lock:
             waiting = [dict(r) for r in self.records.values()
@@ -1635,7 +1722,10 @@ class DownloadManager:
                 if record is None or record['status'] != 'failed' or not record.get('network_failure'):
                     continue
                 if record.get('failed_route_mode') != 'offline' and record.get('failed_route_proxy') == route.proxy:
-                    continue  # same working route as when it failed: nothing changed
+                    # Same route: a connection that broke for a moment. Again after 1, 2, 4… minutes.
+                    pause = 60.0 * 2 ** int(record.get('auto_resumes') or 0)
+                    if self._seconds_since(record.get('finished_at')) < pause:
+                        continue
                 self._update(record['id'], status='queued', error=None, finished_at=None, network_failure=False,
                              auto_resumes=int(record.get('auto_resumes') or 0) + 1,
                              message=f'Ağ bağlantısı geri geldi ({route.label}); indirme sürüyor.')

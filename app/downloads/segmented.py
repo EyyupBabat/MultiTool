@@ -60,6 +60,11 @@ DEFAULT_USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML
                       'Chrome/130.0 Safari/537.36 MultiTool/3.1')
 STALL_TIMEOUT = 600.0   # fail after this long without any progress while the network is down
 MAX_BACKOFF = 30.0
+# Adaptive connections: more are opened only while they really make the download faster.
+GROW_EVERY = 2.5        # seconds one number of connections is measured
+GROW_STEP = 4
+GROW_GAIN = 1.12        # a step must bring at least this much, or it is taken back
+GROW_LEFT = 12.0        # no more trying when the rest takes less than this many seconds
 LINK_EXPIRED = 'İndirme bağlantısının süresi doldu. Sayfadan indirmeyi yeniden başlat; inen kısım korunur.'
 WAITING_NETWORK = ('Bağlantı kesildi ({route}); ağ yolu yeniden denetleniyor. Bağlantı gelince kendiliğinden '
                    'devam eder; inen kısım korunuyor.')
@@ -89,6 +94,19 @@ class DownloadFailed(Exception):
 
 class BotBlocked(DownloadFailed):
     """YouTube asks for the "not a bot" check; the manager waits instead of failing."""
+
+
+class SourceBusy(DownloadFailed):
+    """The site answered "too many requests"; the manager waits instead of failing.
+
+    ``lane``: ``captions`` (the subtitle server) or ``pages``. ``track`` is the caption track
+    already found, so the video page need not be read a second time.
+    """
+
+    def __init__(self, message: str, lane: str, track: dict | None = None):
+        super().__init__(message, permanent=False)
+        self.lane = lane
+        self.track = track
 
 
 class HTTPStatusFailure(Exception):
@@ -359,7 +377,8 @@ class SegmentedDownloader:
                  route_for: Callable[[str], tuple[Any, str | None]] | None = None,
                  report_failure: Callable[[Any], None] | None = None,
                  on_message: Callable[[str | None], None] | None = None,
-                 max_request: int = 0, state_key: str | None = None, trust_size: bool = False):
+                 max_request: int = 0, state_key: str | None = None, trust_size: bool = False,
+                 max_connections: int = 0):
         """``max_retries`` bounds consecutive transient *HTTP* errors (5xx/429) per connection;
         network errors are retried until ``stall_timeout`` passes without progress.
         ``route_for`` / ``report_failure`` default to :mod:`app.network`; ``on_message``
@@ -375,6 +394,10 @@ class SegmentedDownloader:
         self.state_path = Path(state_path)
         self.request_headers = build_headers(headers)
         self.connections = max(1, min(32, int(connections)))
+        # Upper bound for adaptive growth; 0 = the number stays as it is.
+        self.max_connections = max(self.connections, min(32, int(max_connections or 0)))
+        self.best_connections = self.connections      # what turned out to be fastest (for the next time)
+        self._surplus = 0                             # connections that should stop at their next segment
         self.limiter = limiter or RateLimiter(0)
         # Global bucket first, then this download's own bucket (per-download speed limit).
         self.limiters = [self.limiter] + ([limit] if limit is not None else [])
@@ -537,7 +560,8 @@ class SegmentedDownloader:
                 os.ftruncate(self._fd, size)  # sized (sparse) up front; workers write in place
             self._save_state()
             workers = min(self.connections, max(1, sum(1 for s in self.segments if s.remaining)))
-            self._supervise([self._segment_worker] * workers)
+            grow = self._segment_worker if workers == self.connections < self.max_connections else None
+            self._supervise([self._segment_worker] * workers, grow)
             if any(segment.remaining for segment in self.segments):
                 raise DownloadFailed('İndirme eksik kaldı; devam ettirerek tamamlayabilirsin.', permanent=False)
             os.fsync(self._fd)
@@ -574,6 +598,10 @@ class SegmentedDownloader:
     def _segment_worker(self) -> None:
         validator = self.probe_result.validator if self.probe_result else None
         while not self._abort.is_set():
+            with self._lock:
+                if self._surplus > 0 and self._live > 1:
+                    self._surplus -= 1
+                    return
             segment = self._claim()
             if segment is None:
                 return
@@ -771,7 +799,7 @@ class SegmentedDownloader:
                 self.segments[0].done = 0
 
     # ------------------------------------------------------------------ supervision
-    def _supervise(self, targets: list[Callable[[], None]]) -> None:
+    def _supervise(self, targets: list[Callable[[], None]], grow: Callable[[], None] | None = None) -> None:
         """Run worker threads, publish progress, persist state and honour stop requests.
 
         Also the IDM-style watchdog: while the network is down the workers keep retrying;
@@ -792,6 +820,7 @@ class SegmentedDownloader:
                                     name=f'mt-segment-{index}') for index, target in enumerate(targets)]
         for thread in threads:
             thread.start()
+        growth = _Growth(len(targets), self.max_connections) if grow else None
         last_progress = last_save = 0.0
         progress_bytes, progress_at = self.downloaded, time.monotonic()
         notified = False
@@ -822,6 +851,8 @@ class SegmentedDownloader:
                 self._sample_segments(now - sampled_at)
                 sampled_at = now
                 self._publish()
+            if growth and not self._abort.is_set():
+                self._adapt(growth, grow, threads, now)
             if now - last_save >= self.save_interval:
                 last_save = now
                 self._save_state()
@@ -849,6 +880,24 @@ class SegmentedDownloader:
             raise failure_message(error) from error
         self._samples.append((time.monotonic(), self.downloaded))
         self._publish()
+
+    def _adapt(self, growth: '_Growth', target: Callable[[], None], threads: list[threading.Thread], now: float) -> None:
+        """Open more connections while each step makes the whole download faster."""
+        limited = any(limiter.rate for limiter in self.limiters)
+        left = sum(segment.remaining for segment in self.segments)
+        change = growth.decide(now, self.downloaded, left, blocked=limited or self._trouble_since is not None)
+        self.best_connections = growth.best
+        if change > 0:
+            with self._lock:
+                self._live += change
+            for _ in range(change):
+                thread = threading.Thread(target=self._guard, args=(target,), daemon=True,
+                                          name=f'mt-segment-{len(threads)}')
+                threads.append(thread)
+                thread.start()
+        elif change < 0:
+            with self._lock:
+                self._surplus += -change
 
     def _sample_segments(self, elapsed: float) -> None:
         """Per-segment speed (exponentially smoothed) for the connection view."""
@@ -922,7 +971,7 @@ class SegmentedDownloader:
                 self._route, self._proxy = self.route_for(self.url)
             client = self._clients.get(self._proxy)
             if client is None:
-                client = make_client(self.url, self.connections, self.timeout, proxy=self._proxy)
+                client = make_client(self.url, self.max_connections, self.timeout, proxy=self._proxy)
                 self._clients[self._proxy] = client
             return client, self._route
 
@@ -1059,6 +1108,42 @@ class SegmentedDownloader:
         deadline = time.monotonic() + seconds
         while not stopped() and (remaining := deadline - time.monotonic()) > 0:
             time.sleep(min(0.1, remaining))
+
+
+class _Growth:
+    """Decides how many connections a download uses; pure arithmetic, no threads."""
+
+    def __init__(self, count: int, most: int):
+        self.count = self.best = count
+        self.most = most
+        self.speed = 0.0            # with ``best`` connections
+        self.since: float | None = None
+        self.bytes = 0
+        self.settled = False
+
+    def decide(self, now: float, downloaded: int, left: int, blocked: bool = False) -> int:
+        """Connections to add (positive) or give up (negative) right now."""
+        if self.settled:
+            return 0
+        if self.since is None or blocked:       # a speed limit or a broken line says nothing
+            self.since, self.bytes = now, downloaded
+            return 0
+        if now - self.since < GROW_EVERY:
+            return 0
+        speed = (downloaded - self.bytes) / (now - self.since)
+        self.since, self.bytes = now, downloaded
+        if self.speed and speed < self.speed * GROW_GAIN:
+            self.settled = True
+            change = self.best - self.count
+            self.count = self.best
+            return change
+        self.speed, self.best = speed, self.count
+        if self.count >= self.most or speed <= 0 or left / speed < GROW_LEFT:
+            self.settled = self.count >= self.most
+            return 0
+        step = min(GROW_STEP, self.most - self.count)
+        self.count += step
+        return step
 
 
 def coalesce(segments: list[Segment]) -> list[Segment]:

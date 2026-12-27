@@ -68,6 +68,7 @@ function syncFromSettings() {
   el('set-save-transcript').checked = Boolean(d.save_transcript);
   el('set-save-audio').checked = Boolean(d.save_audio_too);
   el('set-whisper').checked = d.whisper_fallback !== false;
+  el('set-auto-connections').checked = d.auto_connections !== false;
   setValue('set-yt-browser', d.youtube_browser);
   renderPace();
   setValue('set-yt-delay', d.youtube_delay);
@@ -265,6 +266,7 @@ export function initSettingsView() {
   el('set-ask-folder').addEventListener('change', event => save({ download: { ask_folder: event.target.checked } }));
   el('set-save-transcript').addEventListener('change', event => save({ download: { save_transcript: event.target.checked } }));
   el('set-save-audio').addEventListener('change', event => save({ download: { save_audio_too: event.target.checked } }));
+  el('set-auto-connections').addEventListener('change', event => save({ download: { auto_connections: event.target.checked } }));
   el('set-whisper').addEventListener('change', event => save({ download: { whisper_fallback: event.target.checked } }));
   el('set-yt-browser').addEventListener('change', event => save({ download: { youtube_browser: event.target.value } }));
   el('set-yt-delay').addEventListener('input', event => {

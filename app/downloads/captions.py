@@ -7,7 +7,7 @@ as ``.srt`` (timed) and ``.txt`` (plain transcript, one paragraph per ~minute).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import html
 import json
 import re
@@ -18,37 +18,27 @@ from typing import Any
 import httpx
 
 from .. import network
-from .segmented import make_client
+from .cooldown import Cooldown
+from .segmented import DownloadFailed, make_client
 
 PREFERRED = ('tr', 'en')
 FORMAT_ORDER = ('json3', 'vtt', 'srv3', 'srv1', 'ttml')
 MAX_TRACK_BYTES = 20 * 1024 * 1024
-PARALLEL = 2               # the caption server answers 429 to bursts: a few at a time, spaced out
-SPACING = 0.35
-LIMIT_PAUSE = 20.0         # everyone waits this long after a 429
+TRACK_LIFE = 3 * 3600.0    # signed caption addresses live longer than this
+SPACING = 1.5              # the caption server answers 429 to bursts: one at a time, spaced out
+# After a 429 nobody asks for this long; it grows while the refusals go on (see cooldown.py).
+cooldown = Cooldown('captions', (60.0, 180.0, 600.0, 1200.0, 1800.0))
 
-_slots = threading.BoundedSemaphore(PARALLEL)
-_gate = threading.Lock()
+_slot = threading.Lock()
 _next_at = 0.0
 
 
 class CaptionsLimited(Exception):
     """The caption server asked us to slow down (HTTP 429); the track does exist."""
 
-
-def pause_left() -> float:
-    return max(0.0, _next_at - time.monotonic())
-
-
-def _reserve() -> float:
-    """Seconds to wait before this request (requests are spaced ``SPACING`` apart)."""
-    global _next_at
-    with _gate:
-        stamp = time.monotonic()
-        wait = max(0.0, _next_at - stamp)
-        if wait <= SPACING * 4:
-            _next_at = max(stamp, _next_at) + SPACING
-        return wait
+    def __init__(self, message: str = 'Altyazı sunucusu geçici olarak sınırladı.', track: 'Track | None' = None):
+        super().__init__(message)
+        self.track = track
 
 
 @dataclass
@@ -107,6 +97,12 @@ def choose_track(info: dict, preferred: tuple[str, ...] = PREFERRED) -> Track | 
             return track
     # YouTube marks the spoken-language ASR track "<lang>-orig"; the others are machine translations.
     origin = next((name for name in automatic if name.endswith('-orig')), '')
+    # Machine translations (``tlang``) are made on request: worse text and limited much sooner.
+    spoken = {name: entries for name, entries in automatic.items()
+              if not any('tlang=' in str((entry or {}).get('url') or '') for entry in entries or [])}
+    if spoken:
+        automatic = spoken
+        preferred = (*preferred, *(name.lower() for name in spoken))
     for code in (origin.lower(), original, *preferred):
         track = find(automatic, code, True)
         if track:
@@ -117,17 +113,20 @@ def choose_track(info: dict, preferred: tuple[str, ...] = PREFERRED) -> Track | 
 def fetch(track: Track, timeout: float = 20.0) -> str:
     """Download the caption text through the automatic network route."""
     global _next_at
-    with _slots:
-        wait = _reserve()
-        if wait > SPACING * 4:
-            raise CaptionsLimited('Altyazı sunucusu geçici olarak sınırladı.')
-        time.sleep(wait)
+    with _slot:
+        # Whoever waited for the slot while another request was refused does not ask again.
+        if cooldown.left() > 0:
+            raise CaptionsLimited(track=track)
+        time.sleep(max(0.0, _next_at - time.monotonic()))
         try:
-            return _fetch(track, timeout)
+            text = _fetch(track, timeout)
         except CaptionsLimited:
-            with _gate:
-                _next_at = max(_next_at, time.monotonic() + LIMIT_PAUSE)
-            raise
+            cooldown.refused()
+            raise CaptionsLimited(track=track) from None
+        finally:
+            _next_at = time.monotonic() + SPACING
+        cooldown.answered()
+        return text
 
 
 def _fetch(track: Track, timeout: float) -> str:
@@ -135,15 +134,16 @@ def _fetch(track: Track, timeout: float) -> str:
     try:
         with make_client(track.url, 1, timeout, proxy=proxy) as client:
             response = client.get(track.url, follow_redirects=True)
-            if response.status_code == 429:
-                raise CaptionsLimited('Altyazı sunucusu geçici olarak sınırladı.')
+            if response.status_code == 429 or response.status_code >= 500:
+                raise CaptionsLimited()
             response.raise_for_status()
             if len(response.content) > MAX_TRACK_BYTES:
                 raise ValueError('Altyazı dosyası çok büyük.')
             return response.text
-    except httpx.TransportError:
+    except httpx.TransportError as exc:
         network.report_failure(route)
-        raise
+        raise DownloadFailed(f'Altyazı alınırken bağlantı koptu ({type(exc).__name__}).', permanent=False,
+                             network=True) from exc
 
 
 def _clean(text: str) -> str:
@@ -275,9 +275,24 @@ def to_text(cues: list[Cue], title: str = '', paragraph_seconds: float = 60.0) -
     return header + '\n\n'.join(paragraphs) + '\n'
 
 
-def transcript_files(info: dict, title: str = '') -> dict[str, Any] | None:
+def saved_track(track: Track, title: str) -> dict[str, Any]:
+    """What is needed to fetch the track later without reading the video page again."""
+    return {**asdict(track), 'title': title, 'at': time.time()}
+
+
+def usable_track(data: dict | None) -> Track | None:
+    """A track saved by :func:`saved_track` whose signed address is still good."""
+    if not isinstance(data, dict) or time.time() - float(data.get('at') or 0) > TRACK_LIFE:
+        return None
+    try:
+        return Track(data['language'], data['url'], data['ext'], bool(data['automatic']), data.get('name') or '')
+    except KeyError:
+        return None
+
+
+def transcript_files(info: dict, title: str = '', track: Track | None = None) -> dict[str, Any] | None:
     """``{"srt", "txt", "language", "automatic"}`` for the best track, or ``None``."""
-    track = choose_track(info)
+    track = track or choose_track(info)
     if track is None:
         return None
     cues = parse(fetch(track), track.ext)

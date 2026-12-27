@@ -30,6 +30,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     'transcribe': {'model': 'small', 'language': 'tr', 'transcription_profile': 'lecture', 'hotwords': ''},
     'download': {
         'connections': 8,
+        'auto_connections': True,       # open more connections while that makes a download faster
         'max_concurrent': 3,
         'media_kind': 'video',
         'audio_format': 'auto',
@@ -195,6 +196,7 @@ VALIDATORS: dict[str, dict[str, Callable[[Any], Any]]] = {
     },
     'download': {
         'connections': _integer(1, 16),
+        'auto_connections': _boolean,
         'max_concurrent': _integer(1, 8),
         'media_kind': _choice(('audio', 'video')),
         'audio_format': _choice(AUDIO_FORMATS),

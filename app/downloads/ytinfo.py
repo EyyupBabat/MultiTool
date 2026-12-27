@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from .. import network
+from .cooldown import Cooldown
 
 CACHE_TTL = 25 * 60          # signed googlevideo URLs live ~6 h; keep a safe margin
 LIST_TTL = 10 * 60
@@ -45,7 +46,6 @@ MISSING_LIST = re.compile(r'does not exist|does not have an? |unviewable|HTTP Er
 EXTRACT_PARALLEL = 4
 SESSION_TTL = 20 * 60
 SESSION_USES = 60
-RATE_LIMIT_PAUSE = 90.0
 CHANNEL_ID = re.compile(r'UC[A-Za-z0-9_-]{22}\Z')
 
 _lock = threading.Lock()
@@ -56,12 +56,12 @@ _extractors: list | None = None
 _warm = threading.Event()
 _extract_slots = threading.BoundedSemaphore(EXTRACT_PARALLEL)
 _sessions: deque[dict] = deque()         # idle warm yt-dlp sessions
-_limited_until = 0.0                     # YouTube asked us to slow down (429)
+# YouTube asked us to slow down (429, or "this session has been rate-limited for up to an hour").
+pages = Cooldown('pages', (120.0, 600.0, 1800.0, 3600.0))
 # "Sign in to confirm you're not a bot": this address is asked to prove itself. Asking again
 # and again only makes it last longer, so every YouTube page waits; then one page tries.
 BOT_PAUSES = (120.0, 300.0, 600.0, 1200.0, 1800.0)
-_bot_until = 0.0
-_bot_streak = 0
+bot = Cooldown('bot', BOT_PAUSES)
 _pace = None            # set by the download manager: counts pages, learns from checks (pace.py)
 # Browser whose YouTube session is used (the user's choice in the settings; '' = none).
 _browser = ''
@@ -225,11 +225,10 @@ def forget(url: str) -> None:
 
 
 def clear() -> None:
-    global _limited_until
     with _lock:
         _cache.clear()
         _lists.clear()
-        _limited_until = 0.0
+    pages.answered()
     bot_clear()
 
 
@@ -247,13 +246,14 @@ def is_rate_limited(exc: BaseException) -> bool:
 
 def rate_limit_left() -> float:
     """Seconds until pages should be read again after a 429 (0 = now)."""
-    return max(0.0, _limited_until - time.monotonic())
+    return pages.left()
 
 
 def _note_rate_limit(exc: BaseException) -> None:
-    global _limited_until
     if is_rate_limited(exc):
-        _limited_until = time.monotonic() + RATE_LIMIT_PAUSE
+        pages.refused()
+        if _pace is not None:
+            _pace.note_check()
 
 
 # --------------------------------------------------------------------------- "not a bot"
@@ -269,21 +269,17 @@ def set_pace(pace) -> None:
 
 def bot_wait_left() -> float:
     """Seconds until a YouTube page should be tried again (0 = now)."""
-    return max(0.0, _bot_until - time.monotonic())
+    return bot.left()
 
 
 def bot_blocked() -> bool:
     """The last answer of YouTube was the "not a bot" check (one page at a time may try)."""
-    return _bot_streak > 0
+    return bot.active
 
 
 def note_bot_check() -> float:
     """Remember the check; returns the pause. Answers of pages already on their way count once."""
-    global _bot_until, _bot_streak
-    with _lock:
-        if _bot_until <= time.monotonic():
-            _bot_until = time.monotonic() + BOT_PAUSES[min(_bot_streak, len(BOT_PAUSES) - 1)]
-            _bot_streak += 1
+    bot.refused()
     if _pace is not None:
         _pace.note_check()
     return bot_wait_left()
@@ -291,16 +287,12 @@ def note_bot_check() -> float:
 
 def bot_clear() -> None:
     """A page was read (or the user wants to try now): no more waiting."""
-    global _bot_until, _bot_streak
-    with _lock:
-        _bot_until, _bot_streak = 0.0, 0
+    bot.answered()
 
 
 def bot_try_now() -> None:
     """End the pause but stay careful: one page first."""
-    global _bot_until
-    with _lock:
-        _bot_until = 0.0
+    bot.try_now()
 
 
 def set_browser(browser: str) -> None:
@@ -327,6 +319,10 @@ class NothingOffered(ValueError):
     """The page was read but offers no stream; the message says why (never cached)."""
 
 
+class RateLimited(NothingOffered):
+    """YouTube wants fewer pages an hour."""
+
+
 class BotCheck(NothingOffered):
     """YouTube wants this address to prove that it is not a bot."""
 
@@ -350,6 +346,7 @@ class _ReasonLogger:
 
 BOT_CHECK = ('YouTube bu bağlantıda “bot değilim / oturum aç” doğrulaması istiyor. VPN / proxy sunucusunu değiştir ya da '
              'Ayarlar → İnce ayarlar bölümünden kendi YouTube oturumunu seç.')
+RATE_LIMITED = 'YouTube bu bağlantıdan gelen istekleri geçici olarak sınırladı.'
 BROWSER_FAILED = ('Seçili tarayıcının YouTube oturumu okunamadı. Tarayıcıda YouTube’a giriş yaptığından emin ol ya da '
                   'Ayarlar → İnce ayarlar → YouTube oturumu seçimini değiştir.')
 
@@ -361,6 +358,8 @@ def require_streams(info: dict, reason: str) -> None:
     text = re.sub(r'https?://\S+', '', reason)
     if is_bot_check(text):
         raise BotCheck(BOT_CHECK)
+    if is_rate_limited(text):
+        raise RateLimited(RATE_LIMITED)
     text = re.sub(r'^\s*(\[[^]]*\]\s*)?[\w-]*:?\s*', '', text).strip()[:200]
     raise NothingOffered('Kaynakta indirilebilir biçim bulunamadı.' + (f' ({text})' if text else ''))
 
@@ -506,10 +505,12 @@ def _extract_slot(url: str, page_url: str, headers: dict | None) -> dict:
             if not info:
                 raise ValueError('Kaynakta bilgi bulunamadı.')
             lines = getattr(_reasons, 'lines', [])
-            bot = next((line for line in lines if is_bot_check(line)), '')
-            require_streams(info, bot or (lines[-1] if lines else ''))
+            telling = next((line for line in lines if is_bot_check(line)), '') \
+                or next((line for line in lines if is_rate_limited(line)), '')
+            require_streams(info, telling or (lines[-1] if lines else ''))
             if youtube:
                 bot_clear()
+                pages.answered()
             return info
         except Exception as exc:
             if youtube and not isinstance(exc, NothingOffered) and is_bot_check(exc):
@@ -517,9 +518,11 @@ def _extract_slot(url: str, page_url: str, headers: dict | None) -> dict:
             if isinstance(exc, BotCheck):
                 note_bot_check()
                 raise exc from None
+            if youtube and (isinstance(exc, RateLimited) or is_rate_limited(exc)):
+                _note_rate_limit(RuntimeError('rate-limited'))
+                raise RateLimited(RATE_LIMITED) from None
             if type(exc).__name__ == 'CookieLoadError':
                 raise NothingOffered(BROWSER_FAILED) from None
-            _note_rate_limit(exc)
             if attempt or not is_network_error(exc):
                 raise
             network.report_failure(route)

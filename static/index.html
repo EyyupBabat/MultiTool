@@ -578,6 +578,10 @@
             <div class="range"><input type="range" id="set-connections" min="1" max="16" step="1"><output id="set-connections-out" for="set-connections">8</output></div>
           </div>
           <div class="setting">
+            <div class="setting-text"><label for="set-auto-connections">Bağlantı sayısını otomatik ayarla</label><p>Hız arttığı sürece 24 bağlantıya kadar çıkar, artmıyorsa geri iner. Kapalıysa yukarıdaki sayı sabit kalır.</p></div>
+            <label class="switch"><input type="checkbox" id="set-auto-connections" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+          </div>
+          <div class="setting">
             <div class="setting-text"><label for="set-concurrent">Aynı anda indirme</label><p>Aynı anda çalışan en fazla indirme sayısı.</p></div>
             <div class="range"><input type="range" id="set-concurrent" min="1" max="8" step="1"><output id="set-concurrent-out" for="set-concurrent">3</output></div>
           </div>

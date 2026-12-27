@@ -93,9 +93,9 @@ function renderBot(status) {
   setHidden(el('bot-banner'), !show);
   if (!show) return;
   setText(el('bot-title'), status.blocked && status.waiting
-    ? `YouTube doğrulama istiyor: ${status.waiting} video sırada bekliyor`
-    : `${status.failed} video “bot değilim” doğrulamasına takılmış`);
-  setText(el('bot-info'), status.blocked && status.waiting ? botText(status.wait_seconds)
+    ? `${status.reason === 'limit' ? 'YouTube mola istedi' : 'YouTube doğrulama istiyor'}: ${status.waiting} video sırada bekliyor`
+    : `${status.failed} video YouTube sınırına takılmış`);
+  setText(el('bot-info'), status.blocked && status.waiting ? botText(status.wait_seconds, status.reason)
     : 'VPN sunucusunu değiştirdiysen ya da aşağıdan oturumunu seçtiysen yeniden dene.');
   const select = el('bot-browser');
   if (document.activeElement !== select) select.value = status.browser || 'none';
@@ -104,7 +104,7 @@ function renderBot(status) {
 async function refresh() {
   const records = state.downloads;
   const lists = records.some(record => record.group && (UNFINISHED_STATUSES.has(record.status)));
-  const bot = records.some(record => record.waiting_for === 'bot' || (record.status === 'failed' && /bot değilim/.test(record.error || '')));
+  const bot = records.some(record => record.waiting_for || (record.status === 'failed' && /bot değilim|sınırladı/.test(record.error || '')));
   const failed = records.filter(record => record.status === 'failed').length;
   setHidden(el('dl-retry-all'), !failed);
   setText(el('dl-retry-count'), String(failed));
