@@ -33,6 +33,7 @@ from typing import Any, Callable
 
 import httpx
 
+from ..media import AUDIO_ENCODERS
 from . import captions, enrich, ytinfo
 from .files import sanitize_filename
 from .segmented import (MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, RateLimiter,
@@ -289,7 +290,11 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
     check_stop()
     if kind == 'audio':
         stream = streams[0]
-        result.path = _extract_audio(ffmpeg, files[stream.format_id], stream, work_dir, should_stop, added=added)
+        wanted = media.get('audio_format') or 'auto'
+        encode = '' if wanted == 'auto' or wanted == audio_extension(stream) else wanted
+        if encode:
+            update(status='merging', message=f'Ses {encode.upper()} biçimine dönüştürülüyor…')
+        result.path = _extract_audio(ffmpeg, files[stream.format_id], stream, work_dir, should_stop, added=added, encode=encode)
         return result
     video = next((s for s in streams if s.role in {'video', 'av'}), None)
     audio = next((s for s in streams if s.role == 'audio'), None)
@@ -562,26 +567,28 @@ def _merge(ffmpeg: str, inputs: list[Path], container: str, work_dir: Path,
 
 
 def _extract_audio(ffmpeg: str, source: Path, stream: Stream, work_dir: Path,
-                   should_stop: Callable[[], str | None], name: str = 'audio', added: dict | None = None) -> Path:
-    """The original audio stream in its natural file type (no re-encoding)."""
-    extension = audio_extension(stream)
+                   should_stop: Callable[[], str | None], name: str = 'audio', added: dict | None = None,
+                   encode: str = '') -> Path:
+    """The original audio stream in its natural file type; re-encoded only when ``encode`` names a format."""
+    extension = encode or audio_extension(stream)
     output = work_dir / f'{name}.{extension}'
     temporary = work_dir / f'{name}.part.{extension}'
     formats = {'m4a': 'ipod', 'opus': 'opus', 'ogg': 'ogg', 'mp3': 'mp3', 'flac': 'flac', 'mka': 'matroska',
-               'ac3': 'ac3', 'eac3': 'eac3'}
+               'ac3': 'ac3', 'eac3': 'eac3', 'wav': 'wav'}
+    codec = AUDIO_ENCODERS[encode] if encode else ['-c:a', 'copy']
     start = [ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(source)]
     more, flags = enrich.ffmpeg_inputs(added or {}, extension, 1)
     code = 1
     for inputs, output_flags in ([(more, flags)] if flags else []) + [([], [])]:
         temporary.unlink(missing_ok=True)
-        command = [*start, *inputs, '-map', '0:a:0', *([] if '-c:v:0' in output_flags else ['-vn']), '-c:a', 'copy',
+        command = [*start, *inputs, '-map', '0:a:0', *([] if '-c:v:0' in output_flags else ['-vn']), *codec,
                    *output_flags, '-f', formats.get(extension, 'matroska'), str(temporary)]
         code = _run_ffmpeg(command, should_stop, work_dir / 'ffmpeg.log')
         if code == 0:
             break
     if code != 0 or not temporary.is_file() or temporary.stat().st_size == 0:
         temporary.unlink(missing_ok=True)
-        if stream.role == 'audio':
+        if stream.role == 'audio' and not encode:
             # Container quirk: keep the stream file as it came.
             fallback = work_dir / f'{name}.{stream.ext}'
             shutil.copyfile(source, fallback)

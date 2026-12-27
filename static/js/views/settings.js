@@ -15,7 +15,7 @@ import {
 } from '../logic/extension.js';
 import { afterDoneLabel, schedulerSummary } from '../logic/scheduler.js';
 import {
-  FILENAME_STYLES, LANGUAGES, MODELS, PROFILES, SPONSORBLOCK, VIDEO_FORMATS, YOUTUBE_BROWSERS, VIDEO_HEIGHTS, clampInt, parseExtensions, transcribePayload,
+  FILENAME_STYLES, AUDIO_FORMATS, LANGUAGES, MODELS, PROFILES, SPONSORBLOCK, VIDEO_FORMATS, YOUTUBE_BROWSERS, VIDEO_HEIGHTS, clampInt, parseExtensions, transcribePayload,
 } from '../logic/settings.js';
 import { on, state, updateSettings } from '../state.js';
 import { currentTheme, setTheme } from '../theme.js';
@@ -58,6 +58,7 @@ function syncFromSettings() {
   setValue('set-folder', d.folder || '');
   kindControl.set(d.media_kind === 'audio' ? 'audio' : 'video');
   setValue('set-video-format', d.video_format);
+  setValue('set-audio-format', d.audio_format || 'auto');
   setValue('set-video-height', VIDEO_HEIGHTS.some(v => v.id === Number(d.video_height)) ? Number(d.video_height) : 0);
   el('set-progress-window').checked = ui.show_progress_window !== false;
   el('set-close-window').checked = Boolean(ui.close_window_on_complete);
@@ -231,6 +232,7 @@ async function openExtensionsPage() {
 
 export function initSettingsView() {
   fillSelect(el('set-video-format'), VIDEO_FORMATS);
+  fillSelect(el('set-audio-format'), AUDIO_FORMATS);
   fillSelect(el('set-video-height'), VIDEO_HEIGHTS);
   fillSelect(el('set-yt-browser'), YOUTUBE_BROWSERS);
   fillSelect(el('set-name-style'), FILENAME_STYLES);
@@ -256,6 +258,7 @@ export function initSettingsView() {
   });
   el('set-folder').addEventListener('change', event => save({ download: { folder: event.target.value.trim() } }));
   el('set-sort').addEventListener('change', event => save({ download: { sort_into_folders: event.target.checked } }));
+  el('set-audio-format').addEventListener('change', event => save({ download: { audio_format: event.target.value } }));
   el('set-video-format').addEventListener('change', event => save({ download: { video_format: event.target.value } }));
   el('set-video-height').addEventListener('change', event => save({ download: { video_height: Number(event.target.value) || 0 } }));
   el('set-progress-window').addEventListener('change', event => save({ ui: { show_progress_window: event.target.checked } }));

@@ -139,7 +139,8 @@ class ProbeResult:
     @property
     def validator(self) -> str | None:
         """Value usable in ``If-Range``: a strong ETag, else Last-Modified."""
-        if self.etag and not self.etag.startswith('W/'):
+        # Some servers send the ETag without quotes; in ``If-Range`` that is not an ETag and they answer 200.
+        if self.etag and len(self.etag) > 1 and self.etag[0] == self.etag[-1] == '"':
             return self.etag
         return self.last_modified
 
@@ -398,6 +399,7 @@ class SegmentedDownloader:
         # Upper bound for adaptive growth; 0 = the number stays as it is.
         self.max_connections = max(self.connections, min(32, int(max_connections or 0)))
         self.best_connections = self.connections      # what turned out to be fastest (for the next time)
+        self.conditional = True                       # send If-Range
         self._surplus = 0                             # connections that should stop at their next segment
         self.limiter = limiter or RateLimiter(0)
         # Global bucket first, then this download's own bucket (per-download speed limit).
@@ -492,7 +494,7 @@ class SegmentedDownloader:
 
     def _run(self) -> ProbeResult:
         probe = self.probe_result or self.probe()
-        for _ in range(3):
+        for attempt in range(3):
             try:
                 if probe.ranges and probe.size:
                     self._run_segmented(probe)
@@ -503,7 +505,11 @@ class SegmentedDownloader:
             except _Restart as restart:
                 logging.info('İndirme baştan başlatılıyor: %s', restart.reason)
                 self.discard()
-                probe = self.probe()
+                before, probe = probe, self.probe()
+                if restart.reason == 'changed' and attempt and (before.size, before.etag, before.last_modified) == (
+                        probe.size, probe.etag, probe.last_modified):
+                    # Nothing changed: the server just does not understand the condition we sent.
+                    self.conditional = False
                 if restart.reason == 'no_ranges':
                     probe.ranges = False
         raise DownloadFailed('Sunucudaki dosya indirme sırasında sürekli değişiyor.')
@@ -597,7 +603,7 @@ class SegmentedDownloader:
             return new
 
     def _segment_worker(self) -> None:
-        validator = self.probe_result.validator if self.probe_result else None
+        validator = self.probe_result.validator if self.probe_result and self.conditional else None
         while not self._abort.is_set():
             with self._lock:
                 if self._surplus > 0 and self._live > 1:
@@ -747,7 +753,7 @@ class SegmentedDownloader:
                 offset = self.downloaded
             if offset and probe.ranges:
                 headers['Range'] = f'bytes={offset}-'
-                if probe.validator:
+                if probe.validator and self.conditional:
                     headers['If-Range'] = probe.validator
             progressed = False
             try:

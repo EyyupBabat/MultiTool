@@ -14,6 +14,13 @@ from .sources import cookies_from_browser, normalize_source
 
 FORMAT_ID = re.compile(r"[A-Za-z0-9_.-]{1,120}\Z")
 AUDIO_FORMATS = {"auto", "opus", "m4a", "mp3", "flac", "wav", "ogg"}
+AUDIO_ENCODERS = {
+    "opus": ["-c:a", "libopus", "-b:a", "192k", "-vbr", "on"],
+    "m4a": ["-c:a", "aac", "-b:a", "192k"],
+    "mp3": ["-c:a", "libmp3lame", "-b:a", "192k"],
+    "ogg": ["-c:a", "libvorbis", "-q:a", "6"],
+    "flac": ["-c:a", "flac"], "wav": ["-c:a", "pcm_s16le"],
+}
 VIDEO_FORMATS = {"auto", "mp4", "mkv", "webm"}
 AUDIO_EXTS = {"opus", "m4a", "mp3", "flac", "wav", "ogg", "mka", "aac", "wma", "aiff", "alac", "ac3"}
 
@@ -277,13 +284,7 @@ def export_audio(source: Path, folder: Path, target_format: str,
         note = "Otomatik ses biçimi: özgün ses akışı yeniden kodlanmadan ayrıldı."
     else:
         extension = target_format
-        codec_args = {
-            "opus": ["-c:a", "libopus", "-b:a", "192k", "-vbr", "on"],
-            "m4a": ["-c:a", "aac", "-b:a", "192k"],
-            "mp3": ["-c:a", "libmp3lame", "-b:a", "192k"],
-            "ogg": ["-c:a", "libvorbis", "-q:a", "6"],
-            "flac": ["-c:a", "flac"], "wav": ["-c:a", "pcm_s16le"],
-        }[target_format]
+        codec_args = AUDIO_ENCODERS[target_format]
         if target_format in {"flac", "wav"}:
             note = "FLAC/WAV kayıpsız bir çıktı kabıdır; kaynakta daha önce kaybolan ses ayrıntısını geri getirmez."
         else:

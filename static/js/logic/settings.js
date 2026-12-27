@@ -20,6 +20,19 @@ export const PROFILES = [
   { id: 'verbatim', label: 'Kelimesi kelimesine', note: 'Konuşmayı olduğu gibi korur' },
 ];
 
+/** Audio file types. "auto" keeps the source's own stream (best quality, nothing is encoded again). */
+export const AUDIO_FORMATS = [
+  { id: 'auto', label: 'Özgün' },
+  { id: 'mp3', label: 'MP3' },
+  { id: 'm4a', label: 'M4A' },
+  { id: 'opus', label: 'Opus' },
+  { id: 'flac', label: 'FLAC' },
+  { id: 'wav', label: 'WAV' },
+];
+
+/** In a request "auto" means "as in the settings"; a choice made in a dialog is explicit. */
+export const audioRequest = format => (AUDIO_FORMATS.some(f => f.id === format && f.id !== 'auto') ? format : 'original');
+
 export const VIDEO_FORMATS = [
   { id: 'auto', label: 'Otomatik' },
   { id: 'mp4', label: 'MP4' },

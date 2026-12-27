@@ -401,7 +401,7 @@ class DownloadAPITests(IsolatedApp):
             self.assertEqual(record['kind'], 'media')
             self.assertEqual(record['connections'], 5)
             # v3.1 §1: audio has no format choice; the best original stream is kept (no re-encode).
-            self.assertEqual(record['media'], {'kind': 'audio', 'audio_format': 'auto', 'video_format': 'mp4',
+            self.assertEqual(record['media'], {'kind': 'audio', 'audio_format': 'opus', 'video_format': 'mp4',
                                                'video_height': 0, 'format_id': '', 'subtitles': False,
                                                'also_audio': False, 'whisper_fallback': False})
             await self.wait_status(record['id'], 'downloading')

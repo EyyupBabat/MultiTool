@@ -45,7 +45,7 @@ class MediaChoice(BaseModel):
     whisper_fallback: bool = False   # no captions → local speech-to-text job
 
     def checked(self) -> dict[str, Any]:
-        if self.audio_format not in AUDIO_FORMATS:
+        if self.audio_format not in AUDIO_FORMATS | {'original'}:
             raise HTTPException(422, 'Geçersiz ses biçimi.')
         if self.video_format not in VIDEO_FORMATS:
             raise HTTPException(422, 'Geçersiz video biçimi.')

@@ -311,7 +311,7 @@ export const CONTAINERS = [
 ];
 
 /** POST /api/downloads body for the add window. */
-export function buildAddRequest({ url, probe, filename, kind, height, container, connections, start, failed }) {
+export function buildAddRequest({ url, probe, filename, kind, height, container, audioFormat = 'auto', connections, start, failed }) {
   const body = {
     url,
     page_url: '',
@@ -332,7 +332,7 @@ export function buildAddRequest({ url, probe, filename, kind, height, container,
   }
   body.mode = 'media';
   body.media = kind === 'audio'
-    ? { kind: 'audio', audio_format: 'auto', format_id: '' }
+    ? { kind: 'audio', audio_format: audioFormat, format_id: '' }
     : {
       kind: 'video',
       audio_format: 'auto',

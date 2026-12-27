@@ -435,5 +435,23 @@ class ListTests(IsolatedApp):
             self.assertEqual((await self.client.put('/api/settings', json={'download': bad})).status_code, 422, bad)
 
 
+class AudioFormatTests(IsolatedApp):
+    async def test_auto_follows_the_settings_and_original_does_not(self):
+        from app.main import app
+        manager = app.state.downloads
+        manager.settings.update({'download': {'audio_format': 'mp3'}})
+
+        def chosen(**media):
+            record = manager.records[manager.create(url='https://www.youtube.com/watch?v=abcdefghijk', mode='media',
+                                                    media=media, start=False, dedupe=False)['id']]
+            return (record['media'] or record['media_request'])['audio_format']
+        self.assertEqual(chosen(kind='audio', audio_format='auto'), 'mp3')
+        self.assertEqual(chosen(kind='audio', audio_format='original'), 'auto')
+        self.assertEqual(chosen(kind='audio', audio_format='flac'), 'flac')
+        self.assertEqual(chosen(kind='video'), 'auto')
+        self.assertEqual(chosen(kind='transcript'), 'auto')
+
+
+
 if __name__ == '__main__':
     unittest.main()

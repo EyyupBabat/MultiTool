@@ -7,6 +7,9 @@
   YouTube'a tek istek gitmiyor. Altyazı ikinci kez de reddedilirse (ayar açıksa) ses indirilip bu bilgisayarda yazıya dökülüyor.
   Kopan bağlantı yerinde yeniden deneniyor. Doğrulamayı aşan bir yöntem yoktur: yalnızca yavaşlanır ve beklenir.
 - **Bağlantı sayısı kendini ayarlıyor:** hız gerçekten artıyorsa 8'den 24'e kadar çıkıyor, artmıyorsa geri iniyor. Ayarlar › İndirme.
+- **MP3 ve diğer ses biçimleri:** indirme pencerelerinde ve Ayarlar'da Özgün, MP3, M4A, Opus, FLAC, WAV. (Önceki sürüm MP3 istense de
+  özgün biçimi kaydediyordu.)
+- **Düzeltme:** ETag'i tırnaksız gönderen sitelerde (ör. Wikipedia görselleri) "dosya sürekli değişiyor" hatası.
 - **Fotoğraf:** herhangi bir görsele sağ tık › "MultiTool ile görseli indir".
 - **Yeni görünüm:** koyu zemin, tek yeşil vurgu, daha büyük düğmeler; satırda sürerken ilerleme, durunca nedeni. Transkript adları iki satır.
 - **macOS ve Windows:** veri klasörleri, sistem vekil sunucusu, pano, bildirim, bellek denetimi, tarayıcı köprüsü ve oturumları.

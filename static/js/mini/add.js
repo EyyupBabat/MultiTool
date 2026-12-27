@@ -2,6 +2,7 @@
 // clipboard monitor. Probes the link, offers name/quality/connections, then either starts
 // the download (and turns this window into its progress view) or queues it and closes.
 
+import { AUDIO_FORMATS, audioRequest } from '../logic/settings.js';
 import { post } from '../api.js';
 import { byId, copyText, h, setHidden, setIcon, setText } from '../dom.js';
 import { formatBytes } from '../format.js';
@@ -63,7 +64,7 @@ export function startAdd(rawUrl, { onStarted }) {
     file: byId('a-file'), filename: byId('a-filename'), size: byId('a-size'), cat: byId('a-cat'),
     media: byId('a-media'), title: byId('a-title'), duration: byId('a-duration'),
     kind: byId('a-kind'), videoOpts: byId('a-video-opts'), audioOpts: byId('a-audio-opts'),
-    quality: byId('a-quality'), container: byId('a-container'),
+    quality: byId('a-quality'), container: byId('a-container'), audioFormat: byId('a-audio-format'),
     folder: byId('a-folder'), conns: byId('a-conns'), connsOut: byId('a-conns-out'),
     error: byId('a-error'), cancel: byId('a-cancel'), queue: byId('a-queue'), start: byId('a-start'),
   };
@@ -75,6 +76,7 @@ export function startAdd(rawUrl, { onStarted }) {
     failed: false,
     kind: prefs.media_kind === 'audio' ? 'audio' : 'video',
     height: 0,
+    audioFormat: AUDIO_FORMATS.some(f => f.id === prefs.audio_format) ? prefs.audio_format : 'auto',
     container: CONTAINERS.some(c => c.id === prefs.video_format) ? prefs.video_format : 'mp4',
     submitting: false,
   };
@@ -116,6 +118,9 @@ export function startAdd(rawUrl, { onStarted }) {
 
   el.container.replaceChildren(...CONTAINERS.map(c =>
     h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', dataset: { value: c.id }, text: c.label })));
+  el.audioFormat.replaceChildren(...AUDIO_FORMATS.map(f =>
+    h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', dataset: { value: f.id }, text: f.label })));
+  const audioGroup = radioGroup(el.audioFormat, value => { state.audioFormat = value; });
   const containerGroup = radioGroup(el.container, value => { state.container = value; });
   const qualityGroup = radioGroup(el.quality, value => { state.height = Number(value) || 0; });
 
@@ -170,6 +175,7 @@ export function startAdd(rawUrl, { onStarted }) {
     kindGroup.set(hasVideo ? state.kind : 'audio');
     el.kind.querySelector('[data-value="video"]').disabled = !hasVideo;
     containerGroup.set(state.container);
+    audioGroup.set(state.audioFormat);
     setPill(hasVideo ? 'Video' : 'Ses', 'success');
     setHidden(el.media, false);
   }
@@ -238,6 +244,7 @@ export function startAdd(rawUrl, { onStarted }) {
       kind: state.kind,
       height: state.height,
       container: state.container,
+      audioFormat: audioRequest(state.audioFormat),
       connections: el.conns.value,
       start,
     });

@@ -14,7 +14,7 @@ import {
   bestAudioDetail, categoryFromName, defaultQualityKey, videoQualityOptions,
 } from '../logic/downloads.js';
 import { captionNote, mediaChoice, waitingText } from '../logic/media.js';
-import { VIDEO_FORMATS, clampInt } from '../logic/settings.js';
+import { AUDIO_FORMATS, VIDEO_FORMATS, audioRequest, clampInt } from '../logic/settings.js';
 import { state, updateSettings } from '../state.js';
 import { closeOnBackdrop } from './dialogs.js';
 import { folderRow } from './folder-picker.js';
@@ -65,6 +65,7 @@ function wire() {
   for (const id of ['dd-limit', 'dd-user', 'dd-media-name']) el(id).addEventListener('input', renderAdvancedSummary);
   el('dd-quality').addEventListener('change', () => updateNote());
   el('dd-format').addEventListener('change', () => updateNote());
+  el('dd-audio-format').addEventListener('change', () => updateNote());
   for (const id of ['dd-subs', 'dd-also-audio', 'dd-whisper']) el(id).addEventListener('change', () => renderExtras());
   el('dd-playlist-open').addEventListener('click', () => {
     const list = ctx?.probe?.playlist_url;
@@ -212,6 +213,8 @@ function showMediaOptions(probe) {
   const formats = VIDEO_FORMATS;
   el('dd-format').replaceChildren(...formats.map(option => h('option', { value: option.id, text: option.label })));
   el('dd-format').value = formats.some(f => f.id === defaults.video_format) ? defaults.video_format : 'auto';
+  el('dd-audio-format').replaceChildren(...AUDIO_FORMATS.map(option => h('option', { value: option.id, text: option.label })));
+  el('dd-audio-format').value = AUDIO_FORMATS.some(f => f.id === defaults.audio_format) ? defaults.audio_format : 'auto';
   renderQualities();
   renderMedia();
   showState('media');
@@ -236,6 +239,7 @@ function renderMedia() {
   setHidden(el('dd-video'), kind !== 'video');
   setHidden(el('dd-format-field'), kind !== 'video');
   setHidden(el('dd-audio'), kind !== 'audio');
+  setHidden(el('dd-audio-format-field'), kind !== 'audio');
   setHidden(el('dd-transcript-card'), kind !== 'transcript');
   setHidden(el('dd-also-audio-card'), kind !== 'video');
   setHidden(el('dd-subs-card'), kind === 'transcript');
@@ -265,7 +269,10 @@ function updateNote() {
   let note = '';
   const kind = kindControl.value;
   if (kind === 'audio') {
-    note = 'Biçim ya da bit hızı seçmen gerekmez: dosya kaynaktaki biçimiyle (çoğunlukla Opus veya M4A) kaydedilir.';
+    const format = el('dd-audio-format').value;
+    note = format === 'auto'
+      ? 'Özgün: kaynaktaki en iyi ses olduğu gibi kaydedilir (çoğunlukla Opus veya M4A), yeniden kodlanmaz.'
+      : `En iyi ses indirilir, sonra ${format.toUpperCase()} biçimine dönüştürülür.`;
   } else if (kind === 'transcript') {
     note = '';
   } else {
@@ -310,14 +317,14 @@ async function submit(start) {
     const format = el('dd-format').value || 'auto';
     const height = selectedQuality()?.height || 0;
     body.media = mediaChoice({
-      kind, videoFormat: format, height, transcript: el('dd-subs').checked,
+      kind, audioFormat: audioRequest(el('dd-audio-format').value), videoFormat: format, height, transcript: el('dd-subs').checked,
       alsoAudio: el('dd-also-audio').checked, whisper: el('dd-whisper').checked,
     });
     // Remember the last choices for next time (and for the extension).
     const remembered = { save_transcript: el('dd-subs').checked, whisper_fallback: el('dd-whisper').checked };
     if (kind === 'video') Object.assign(remembered, { media_kind: 'video', video_format: format, video_height: height,
       save_audio_too: el('dd-also-audio').checked });
-    if (kind === 'audio') remembered.media_kind = 'audio';
+    if (kind === 'audio') Object.assign(remembered, { media_kind: 'audio', audio_format: el('dd-audio-format').value });
     updateSettings({ download: remembered });
   }
   el('dd-submit').disabled = true;

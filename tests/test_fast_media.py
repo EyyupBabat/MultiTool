@@ -142,6 +142,17 @@ class UrlTests(unittest.TestCase):
         self.assertTrue(ytinfo.known_media_site('https://www.youtube.com/watch?v=dQw4w9WgXcQ'))
         self.assertFalse(ytinfo.known_media_site('http://127.0.0.1:9/dosya'))
 
+    def test_a_reader_that_finished_meanwhile_is_not_repeated(self):
+        ytinfo.clear()
+        self.addCleanup(ytinfo.clear)
+        url = 'https://youtu.be/dQw4w9WgXcQ'
+
+        def late(_):        # the cache was empty when we looked; then the other reader finished
+            ytinfo.remember(url, {'id': 'dQw4w9WgXcQ', 'title': 'T'})
+        with patch.object(ytinfo, 'cached', side_effect=late), patch.object(ytinfo, '_extract_now') as read:
+            self.assertEqual(ytinfo.extract(url)['title'], 'T')
+        read.assert_not_called()
+
     def test_extract_is_cached_and_shared(self):
         ytinfo.clear()
         calls = []
@@ -240,6 +251,23 @@ class FastDownloadTests(unittest.TestCase):
             totals = [u['total_bytes'] for u in updates if u.get('total_bytes')]
             self.assertEqual(totals[-1], len(self.video) + len(self.audio))
             self.assertTrue(vs.ranged_requests() and aus.ranged_requests())
+
+    def test_audio_is_saved_in_the_chosen_format(self):
+        for wanted, suffix, codec in (('mp3', '.mp3', 'mp3'), ('wav', '.wav', 'pcm_s16le'), ('auto', '.m4a', 'aac'), ('m4a', '.m4a', 'aac')):
+            with self.subTest(wanted), tempfile.TemporaryDirectory() as temp, FileServer(self.audio) as server:
+                info = {'id': 'abcdefghijk', 'title': 'Şarkı', 'channel': 'Kanal', 'formats': [
+                    {'format_id': '140', 'url': server.url, 'ext': 'm4a', 'protocol': 'http', 'vcodec': 'none',
+                     'acodec': 'mp4a.40.2', 'filesize': len(self.audio), 'abr': 128}]}
+                result = fast_media.run_fast_media(
+                    'https://youtu.be/abcdefghijk', '', {'kind': 'audio', 'audio_format': wanted}, 2, None, Path(temp),
+                    update=lambda **f: None, should_stop=lambda: None, extract=lambda *a, **k: info,
+                    extras={'embed_metadata': True})
+                self.assertEqual(result.path.suffix, suffix)
+                probe = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json',
+                                                   str(result.path)], capture_output=True, text=True).stdout)
+                self.assertEqual(probe['streams'][0]['codec_name'], codec)
+                self.assertAlmostEqual(float(probe['format']['duration']), 2.0, delta=0.2)
+                self.assertEqual(probe['format'].get('tags', {}).get('title'), 'Şarkı')
 
     def test_transcript_only_and_no_captions(self):
         temp = tempfile.TemporaryDirectory()

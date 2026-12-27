@@ -456,6 +456,10 @@ def extract(url: str, page_url: str = '', headers: dict | None = None, *, refres
         with _lock:
             event = _inflight.get(key)
             if event is None:
+                # The other reader may have finished since the cache was looked at.
+                info = None if refresh else _fresh(_cache.get(key), CACHE_TTL)
+                if info is not None:
+                    return copy.deepcopy(info)
                 event = _inflight[key] = threading.Event()
                 owner = True
             else:

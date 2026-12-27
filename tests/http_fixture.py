@@ -24,6 +24,19 @@ for _name in ('MULTITOOL_NO_WINDOWS', 'MULTITOOL_NO_CLIPBOARD', 'MULTITOOL_NO_PO
 FAKE_HOST = 'files.mt-test.invalid'  # .invalid never resolves: direct connections fail
 
 
+_resolve = socket.getaddrinfo
+
+
+def _without_fake_hosts(host, *args, **kwargs):
+    # A VPN client with "fake IP" DNS answers for every name, .invalid included.
+    if str(host).endswith('.invalid'):
+        raise socket.gaierror(socket.EAI_NONAME, 'Name or service not known')
+    return _resolve(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _without_fake_hosts
+
+
 class _QuietServer(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         pass  # clients closing connections early (pause / cancel) is expected
@@ -36,6 +49,7 @@ class FileServer:
         self.payload = payload
         self.ranges = ranges
         self.etag = etag
+        self.accept_if_range = lambda value: value == self.etag
         self.disposition = disposition
         self.content_type = content_type
         self.chunk = chunk
@@ -104,7 +118,7 @@ class FileServer:
                 code = 200
                 requested = self.headers.get('Range')
                 if_range = self.headers.get('If-Range')
-                if requested and server.ranges and (not if_range or if_range == etag):
+                if requested and server.ranges and (not if_range or server.accept_if_range(if_range)):
                     match = re.fullmatch(r'bytes=(\d+)-(\d*)', requested)
                     if match:
                         start = int(match.group(1))

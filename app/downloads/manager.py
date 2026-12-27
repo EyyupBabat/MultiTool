@@ -481,14 +481,17 @@ class DownloadManager:
         defaults = self.settings.section('download')
         if media is None:
             kind_default = defaults['media_kind']
-            # Audio has no format / quality choice (v3.1): the original best stream is kept.
             media = {'kind': kind_default,
-                     'audio_format': 'auto' if kind_default == 'audio' else defaults['audio_format'],
+                     'audio_format': 'auto',
                      'video_format': defaults['video_format'], 'video_height': defaults['video_height'],
                      'format_id': ''}
         kind_choice = media.get('kind', 'video') if media.get('kind') in MEDIA_KINDS else 'video'
+        # "auto" follows the settings (lists, browser extension); "original" is an explicit choice.
+        audio_format = media.get('audio_format') or 'auto'
+        if audio_format == 'auto' and kind_choice == 'audio':
+            audio_format = defaults['audio_format']
         media_choice = {'kind': kind_choice,
-                        'audio_format': media.get('audio_format', 'auto'),
+                        'audio_format': 'auto' if audio_format == 'original' else audio_format,
                         'video_format': media.get('video_format', 'auto'),
                         'video_height': int(media.get('video_height') or 0),
                         'format_id': media.get('format_id') or '',
@@ -1449,7 +1452,7 @@ class DownloadManager:
                 raise DownloadFailed('Bu videoda altyazı yok. Transkript için “Altyazı yoksa Whisper” seçeneğini aç.',
                                      permanent=True) from None
             # Download the audio, hand it to speech-to-text and keep no audio file.
-            audio_media = {**media, 'kind': 'audio', 'subtitles': False, 'also_audio': False}
+            audio_media = {**media, 'kind': 'audio', 'audio_format': 'auto', 'subtitles': False, 'also_audio': False}
             result = fast_media.run_fast_media(
                 record['url'], record.get('page_url', ''), audio_media, record['connections'], headers, directory,
                 update=lambda **fields: self._task_update(id, task, **fields),

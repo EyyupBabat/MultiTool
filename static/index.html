@@ -620,8 +620,8 @@
             <select id="set-video-height"></select>
           </div>
           <div class="setting">
-            <div class="setting-text"><span class="label">Ses</span><p>Her zaman özgün en iyi ses akışı indirilir; yeniden kodlama yapılmaz.</p></div>
-            <span class="setting-value"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>En iyi ses</span>
+            <div class="setting-text"><label for="set-audio-format">Ses biçimi</label><p>Her zaman en iyi ses indirilir. “Özgün” yeniden kodlamaz; MP3 her cihazda çalar. Listelerde ve tarayıcıda da geçerlidir.</p></div>
+            <select id="set-audio-format"></select>
           </div>
           <div class="setting">
             <div class="setting-text"><label for="set-save-transcript">Videolarla birlikte transkript kaydet</label><p>Kaynağın altyazısı .srt (zamanlı) ve .txt (düz metin) olarak videonun yanına kaydedilir.</p></div>
@@ -848,6 +848,10 @@
             <span class="field-label">Kapsayıcı</span>
             <select id="dd-format"></select>
           </label>
+          <label class="field field-inline" id="dd-audio-format-field" hidden>
+            <span class="field-label">Biçim</span>
+            <select id="dd-audio-format"></select>
+          </label>
         </div>
         <fieldset class="quality" id="dd-video">
           <legend class="field-label">Kalite <span class="optional" id="dd-quality-count"></span></legend>
@@ -856,7 +860,7 @@
         <div class="audio-card" id="dd-audio" hidden>
           <span class="audio-card-icon"><svg class="i" aria-hidden="true"><use href="#i-headphones"/></svg></span>
           <div class="audio-card-text">
-            <strong>En iyi ses — özgün kalite, dönüştürme yok</strong>
+            <strong>En iyi ses</strong>
             <small id="dd-audio-detail">Kaynaktaki en yüksek kaliteli ses akışı olduğu gibi kaydedilir.</small>
           </div>
           <svg class="i audio-card-check" aria-hidden="true"><use href="#i-check"/></svg>

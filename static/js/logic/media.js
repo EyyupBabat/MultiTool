@@ -77,14 +77,14 @@ export function captionNote(probe, whisperFallback) {
 }
 
 /** media object for POST /api/downloads from the dialog choices. */
-export function mediaChoice({ kind = 'video', videoFormat = 'mp4', height = 0, transcript = false,
+export function mediaChoice({ kind = 'video', audioFormat = 'auto', videoFormat = 'mp4', height = 0, transcript = false,
   alsoAudio = false, whisper = false } = {}) {
   if (kind === 'transcript') {
     return { kind: 'transcript', audio_format: 'auto', video_format: 'auto', video_height: 0, format_id: '',
       subtitles: true, also_audio: false, whisper_fallback: Boolean(whisper) };
   }
   if (kind === 'audio') {
-    return { kind: 'audio', audio_format: 'auto', video_format: 'auto', video_height: 0, format_id: '',
+    return { kind: 'audio', audio_format: audioFormat, video_format: 'auto', video_height: 0, format_id: '',
       subtitles: Boolean(transcript), also_audio: false, whisper_fallback: Boolean(transcript && whisper) };
   }
   return { kind: 'video', audio_format: 'auto', video_format: videoFormat || 'auto',

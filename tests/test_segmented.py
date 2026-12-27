@@ -49,6 +49,16 @@ class SegmentedDownloadTests(EngineCase):
             self.assertTrue(final['resumable'])
             self.assertLessEqual(len(final['segments']), 32)
 
+    def test_servers_with_odd_validators_are_not_an_endless_restart(self):
+        for etag in ('371ff075', '"v1"', 'W/"v1"'):      # unquoted (Wikimedia), ignored, weak
+            with self.subTest(etag=etag), FileServer(PAYLOAD, etag=etag) as server, \
+                    tempfile.TemporaryDirectory() as folder:
+                server.accept_if_range = lambda value: False   # any condition is answered with the whole file
+                engine = SegmentedDownloader(server.url, Path(folder) / 'a', Path(folder) / 'b', connections=3,
+                                             route_for=lambda url: (None, None), report_failure=lambda route: None)
+                engine.run()
+                self.assertEqual((Path(folder) / 'a').read_bytes(), PAYLOAD)
+
     def test_dynamic_split_keeps_connections_busy(self):
         with FileServer(PAYLOAD, chunk=16 * 1024, delay=0.01) as server:
             server.slow_from = len(PAYLOAD) // 2  # the upper half is slow, so idle workers split it
