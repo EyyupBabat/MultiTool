@@ -111,4 +111,5 @@
 - Hız: bağlantı başına sınırlı yerel sunucuda 2,5 → 7,9 MB/sn (8 → 24 bağlantı). Sınırsız gerçek aynada (hattın kendisi dolu)
   belirgin fark yok.
 - Bellek (60 sayfalık liste sonrası): 109 → 64 MB.
+- Kurulu programda boşta (137 indirme, 21 transkript kaydı; açılıştan hemen sonra): 105 MB. Program ve yt-dlp tek başına ~64 MB.
 - Denenmedi: macOS, Windows kurucusu (`setup.cmd`), GitHub Actions, uzantının yeni sürümü gerçek tarayıcıda.
