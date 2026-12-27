@@ -5,6 +5,7 @@
 import { del, enc, get, patch, post } from '../api.js';
 import { byId, copyText, h, icon, prefersReducedMotion, setHidden, setIcon, setText } from '../dom.js';
 import { confirmDialog, promptDialog } from '../components/dialogs.js';
+import { pickFolder } from '../components/folder-picker.js';
 import { menuButton } from '../components/menu.js';
 import { toast, toastError } from '../components/toast.js';
 import { formatBytes, formatClock, formatDate, formatEta, formatPercent, formatSpeed } from '../format.js';
@@ -80,10 +81,16 @@ function updateLibraryRow(row, job) {
   row.more.setAttribute('aria-label', `${titleOf(job)} işlemleri`);
 }
 
+function shownJobs() {
+  const query = el('library-search').value.trim().toLocaleLowerCase('tr');
+  return state.jobs.filter(job => titleOf(job).toLocaleLowerCase('tr').includes(query));
+}
+
 function renderLibrary() {
   const list = el('library-list');
-  const query = el('library-search').value.trim().toLocaleLowerCase('tr');
-  const jobs = state.jobs.filter(job => titleOf(job).toLocaleLowerCase('tr').includes(query));
+  const query = el('library-search').value.trim();
+  const jobs = shownJobs();
+  setText(el('library-export-label'), query ? 'Bulunanları klasöre aktar…' : 'Hepsini klasöre aktar…');
   setText(el('job-count'), String(state.jobs.length));
   const keep = new Set(jobs.map(job => job.id));
   for (const [id, row] of libraryRows) if (!keep.has(id)) { row.el.remove(); libraryRows.delete(id); }
@@ -120,6 +127,21 @@ async function refreshJobs() {
     local.serverDisconnected = error.status === 0;
     if (error.status === 0) markOffline(true);
   }
+}
+
+/** Save every finished transcript (or only the search results) into one folder. */
+async function exportLibrary() {
+  const jobs = shownJobs().filter(job => job.status === 'completed' && job.options?.action !== 'download');
+  if (!jobs.length) { toast('Aktarılacak bitmiş transkript yok.', { type: 'error' }); return; }
+  el('library-export').disabled = true;
+  try {
+    const title = `${jobs.length} transkript nereye kaydedilsin?`;
+    let folder = await pickFolder('', title);
+    if (folder === undefined) folder = await promptDialog({ title, label: 'Klasör yolu', confirmLabel: 'Kaydet', maxLength: 4096 });
+    if (!folder) return;
+    const result = await post('/api/jobs/export', { ids: jobs.map(job => job.id), folder, format: el('export-format').value });
+    toast(`${result.saved.length} transkript kaydedildi${result.skipped ? `, ${result.skipped} kayıtta metin yoktu` : ''}.`, { type: 'success' });
+  } catch (error) { toastError(error); } finally { el('library-export').disabled = false; }
 }
 
 async function renameJob(target) {
@@ -583,6 +605,7 @@ export function initTranscriptsView({ navigate }) {
     else toast('Panoya erişilemedi. TXT olarak dışa aktarabilirsin.', { type: 'error' });
   });
 
+  el('library-export').addEventListener('click', exportLibrary);
   el('export-button').addEventListener('click', () => {
     if (!local.current) return;
     const format = el('export-format').value;

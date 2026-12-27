@@ -269,6 +269,7 @@
           <span class="sr-only">Transkriptlerde ara</span>
           <input id="library-search" type="search" placeholder="Kütüphanende ara…">
         </label>
+        <button class="btn btn-ghost btn-sm library-export" type="button" id="library-export"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg><span id="library-export-label">Hepsini klasöre aktar…</span></button>
         <div class="library-list" id="library-list" role="list" aria-label="Transkript kütüphanesi"></div>
       </div>
 
@@ -377,6 +378,7 @@
                   <label class="sr-only" for="export-format">Dışa aktarma biçimi</label>
                   <select id="export-format" class="select-sm">
                     <option value="txt">TXT</option>
+                    <option value="md">MD</option>
                     <option value="srt">SRT</option>
                     <option value="vtt">VTT</option>
                     <option value="json">JSON</option>
@@ -425,6 +427,9 @@
             <button type="button" role="tab" id="tab-url" aria-selected="false" aria-controls="panel-url" tabindex="-1">
               <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Bağlantı
             </button>
+            <button type="button" role="tab" id="tab-list" aria-selected="false" aria-controls="panel-list" tabindex="-1">
+              <svg class="i" aria-hidden="true"><use href="#i-transcript"/></svg>Toplu
+            </button>
           </div>
 
           <div id="panel-file" role="tabpanel" aria-labelledby="tab-file">
@@ -444,6 +449,34 @@
               <input id="source-url" type="url" inputmode="url" placeholder="https://…" spellcheck="false" autocomplete="off">
             </label>
             <p class="hint">Desteklenen video sayfaları veya doğrudan medya bağlantıları. Yalnızca ses akışı indirilir; kaynağa erişim için internet gerekir.</p>
+          </div>
+
+          <div id="panel-list" role="tabpanel" aria-labelledby="tab-list" hidden>
+            <div class="lecture-input" id="lecture-input">
+              <label class="field">
+                <span class="field-label">Bağlantılar</span>
+                <textarea id="lecture-text" rows="7" spellcheck="false" placeholder="Bağlantıları alt alta yapıştır.&#10;İstersen önüne adını yaz:  3. Hafta: https://…"></textarea>
+              </label>
+              <div class="lecture-actions">
+                <button class="btn btn-primary btn-sm" type="button" id="lecture-find"><span>Bağlantıları bul</span></button>
+                <button class="btn btn-secondary btn-sm" type="button" id="lecture-open"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg><span>.md / .txt dosyası aç</span></button>
+                <input type="file" id="lecture-file" class="sr-only" tabindex="-1" accept=".md,.markdown,.txt,text/plain,text/markdown">
+              </div>
+              <p class="hint">Tekrarlar ve daha önce yazıya döktüklerin ayıklanır. BigBlueButton derslerinde ad, konu ve tarih kendiliğinden gelir.</p>
+            </div>
+            <div class="lecture-result" id="lecture-result" hidden>
+              <div class="lecture-head"><strong id="lecture-summary" aria-live="polite"></strong>
+                <button class="btn btn-ghost btn-sm" type="button" id="lecture-back">Listeyi değiştir</button></div>
+              <ol class="lecture-list" id="lecture-list"></ol>
+              <label class="check"><input type="checkbox" id="lecture-save"><span>Bitince bir klasöre de kaydet</span></label>
+              <div class="lecture-actions" id="lecture-target" hidden>
+                <button class="btn btn-secondary btn-sm" type="button" id="lecture-folder">Klasör seç…</button>
+                <select id="lecture-format" class="select-sm" aria-label="Dosya biçimi">
+                  <option value="txt">TXT</option><option value="md">MD (dakikalı)</option><option value="srt">SRT</option>
+                </select>
+                <span class="hint" id="lecture-path"></span>
+              </div>
+            </div>
           </div>
 
           <div class="upload-progress" id="upload-progress" hidden>

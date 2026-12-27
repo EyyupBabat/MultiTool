@@ -15,7 +15,7 @@ import zipfile
 
 from httpx import ASGITransport, AsyncClient
 
-from app import VERSION, main
+from app import VERSION, main, transcript_export
 from app.api import jobs as jobs_api
 from app.identity import EXTENSION_ORIGIN
 from app.store import Store
@@ -79,7 +79,7 @@ class SecurityTests(IsolatedApp):
         import tomllib
         health = (await self.client.get('/api/health')).json()
         self.assertEqual(health['app'], 'multitool')
-        self.assertEqual(health['version'], '3.6.1')
+        self.assertEqual(health['version'], '3.7.0')
         self.assertEqual(health['version'], VERSION)
         self.assertEqual(main.app.version, VERSION)
         self.assertEqual(tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['version'], VERSION)
@@ -252,7 +252,6 @@ class SystemEndpointTests(IsolatedApp):
         response = await self.client.get('/api/extension/info')
         self.assertEqual(response.status_code, 200)
         info = response.json()
-        self.assertEqual(info['version'], VERSION)
         self.assertEqual(info['folder'], str(ROOT / 'browser-extension'))
         self.assertEqual(info['download_url'], '/api/extension/download')
         downloaded = await self.client.get(info['download_url'])
@@ -261,6 +260,7 @@ class SystemEndpointTests(IsolatedApp):
             names = archive.namelist()
             manifest = json.loads(archive.read('browser-extension/manifest.json'))
         self.assertEqual(manifest['manifest_version'], 3)
+        self.assertEqual(info['version'], manifest['version'])
         self.assertTrue(all(name.startswith('browser-extension/') for name in names))
         self.assertFalse(any('/tests/' in name or '..' in name for name in names))
         expected = {'browser-extension/' + p.relative_to(ROOT / 'browser-extension').as_posix()
@@ -366,8 +366,8 @@ class JobAPITests(IsolatedApp):
         self.assertEqual(Store(self.data / 'jobs').get(job['id'])['status'], 'failed')
 
     async def test_subtitle_rounding_carries_minutes(self):
-        self.assertEqual(jobs_api.timestamp(59.9999), '00:01:00,000')
-        self.assertEqual(jobs_api.timestamp(3600.123, '.'), '01:00:00.123')
+        self.assertEqual(transcript_export.timestamp(59.9999), '00:01:00,000')
+        self.assertEqual(transcript_export.timestamp(3600.123, '.'), '01:00:00.123')
 
     async def test_media_endpoint_requires_prepared_audio(self):
         id = await self.completed()

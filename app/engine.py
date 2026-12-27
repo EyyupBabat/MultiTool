@@ -6,6 +6,7 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import time
@@ -300,6 +301,21 @@ def _segment(segment, offset: float = 0.0, number: int | None = None) -> dict:
             "words": words, "uncertain": bool(uncertain)}
 
 
+# Whisper was trained on subtitled videos: over silence it writes the subtitler's signature.
+# Nobody says these in a recording, so a segment that is nothing else is dropped.
+_SIGNATURES = re.compile(
+    r'\W*(altyazı(lar)?( ve çeviri)?\W*(m\W*k|türkçe altyazı)|amara\.?org( topluluğu.*)?|'
+    r'subtitles by .{0,60})\W*', re.I)
+_FAREWELLS = re.compile(
+    r'\W*((altyazı|çeviri) ?: ?.{0,40}|izlediğiniz için teşekkür(ler| ederim| ederiz)?|abone olmayı unutmayın|thanks? (you )?for watching)\W*', re.I)
+
+
+def is_phantom(item: dict) -> bool:
+    """Text the model made up over silence. Farewells count only where it was unsure itself."""
+    text = item["text"]
+    return bool(_SIGNATURES.fullmatch(text) or (item["uncertain"] and _FAREWELLS.fullmatch(text)))
+
+
 def _perform(job: dict, folder: Path, update: Callable) -> dict:
     options = validate_options(job.get("options"))
     folder.mkdir(parents=True, exist_ok=True)
@@ -394,7 +410,7 @@ def _perform(job: dict, folder: Path, update: Callable) -> dict:
             )
             for segment in segments:
                 item = _segment(segment, offset, len(result_segments) + 1)
-                if item["text"]:
+                if item["text"] and not is_phantom(item):
                     result_segments.append(item)
                     found = info.language      # later blocks keep the language of the first speech
                 # The whole record is rewritten on every update: long transcripts report less often.
@@ -461,6 +477,7 @@ def _recognise(model_path, transcribe, update):
     if device == "cuda":
         try:
             memory.wait_for_model(model_path, update)
+            memory.wait_for_card(model_path, update)
             update(message="Model ekran kartına yükleniyor…")
             return transcribe(_load_model(model_path, device, compute_type)), device
         except RuntimeError:

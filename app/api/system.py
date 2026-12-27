@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import logging
 import shutil
 from typing import Any, Literal
@@ -86,9 +87,17 @@ async def open_app(request: Request, body: OpenApp | None = None):
     return {'opened': opened}
 
 
+def extension_version() -> str:
+    """The extension has its own version: it changes only when its files do (a new one needs a browser restart)."""
+    try:
+        return str(json.loads((desktop.EXTENSION_FOLDER / 'manifest.json').read_text('utf-8'))['version'])
+    except (OSError, ValueError, KeyError):
+        return VERSION
+
+
 @router.get('/api/extension/info')
 async def extension_info():
-    return {'version': VERSION, 'folder': str(desktop.EXTENSION_FOLDER),
+    return {'version': extension_version(), 'folder': str(desktop.EXTENSION_FOLDER),
             'download_url': '/api/extension/download'}
 
 
@@ -112,7 +121,7 @@ def extension_zip() -> bytes:
 async def extension_download():
     content = await run_in_threadpool(extension_zip)
     return Response(content, media_type='application/zip',
-                    headers={'Content-Disposition': f'attachment; filename="MultiTool-extension-{VERSION}.zip"',
+                    headers={'Content-Disposition': f'attachment; filename="MultiTool-extension-{extension_version()}.zip"',
                              'Cache-Control': 'no-store'})
 
 

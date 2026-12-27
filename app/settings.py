@@ -131,6 +131,20 @@ def ensure_folder(path: str) -> None:
         raise SettingsError('Geçersiz ayar download.folder: klasöre yazılamıyor.')
 
 
+def checked_folder(value: str) -> str:
+    """An absolute, writable folder (created when missing) chosen for exports."""
+    path = _folder(value)
+    if not path:
+        raise SettingsError('Bir klasör seç.')
+    try:
+        Path(path).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SettingsError(f'Klasör oluşturulamadı ({exc.strerror or exc}).') from None
+    if not os.path.isdir(path) or not os.access(path, os.W_OK):
+        raise SettingsError('Klasöre yazılamıyor.')
+    return path
+
+
 def _size_mb(value):
     if type(value) not in (int, float) or not 0 <= value <= 1_000_000 or value != value:
         raise SettingsError('0 veya daha büyük bir sayı olmalı')

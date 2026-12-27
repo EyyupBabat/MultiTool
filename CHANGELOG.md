@@ -1,5 +1,18 @@
 # Değişiklikler
 
+## MultiTool 3.7.0 — 28 Aralık 2026
+
+- **Toplu transkript:** Yeni › Toplu. Bağlantıları alt alta yapıştır ya da `.md` / `.txt` listesini aç. Her kaydın adı, tarihi ve süresi
+  gelir (BigBlueButton), adlar düzenlenebilir. Aynı kayıt iki kez yazılmışsa ve daha önce yazıya dökülmüşse işaretlenir, seçilmez.
+  Bağlantı kutusuna birden çok bağlantı yapıştırınca bu ekran kendiliğinden açılır.
+- **Klasöre kaydet:** biten her transkript seçtiğin klasöre kendi adıyla yazılır. Var olan dosyanın üstüne yazılmaz. Transkriptler
+  sayfasında "Hepsini klasöre aktar…" (aramadaysan yalnızca bulunanlar).
+- **MD biçimi:** başlık ve yaklaşık dakikada bir zaman yazılı paragraflar; kaydın o yerine dönmek kolaylaşır.
+- **Adlar korunur:** senin verdiğin ad, iş sürerken sitenin "webcams" adıyla değişmez.
+- **Uydurma satırlar:** modelin sessizlikte yazdığı "Altyazı M.K." atılır; "İzlediğiniz için teşekkür ederim" yalnızca emin değilse atılır.
+- **Ekran kartı doluysa** (oyun, başka program) en çok 10 dakika beklenir, sonra yine denenir; olmazsa işlemciyle sürer.
+- Uzantı değişmedi (3.6.1); tarayıcıyı yeniden başlatmak gerekmez.
+
 ## MultiTool 3.6.1 — 3 Aralık 2026
 
 - **İzleme sayfası:** uzun "MT | Videoyu indir" düğmesi arama kutusunun solunda sürekli durur. Liste ayrıdır: kendi düğmesi liste

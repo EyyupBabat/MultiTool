@@ -5,8 +5,11 @@
 import { post, upload } from '../api.js';
 import { byId, fillSelect, h, setHidden, setText } from '../dom.js';
 import { toast, toastError } from '../components/toast.js';
+import { pickFolder } from '../components/folder-picker.js';
+import { promptDialog } from '../components/dialogs.js';
 import { formatBytes } from '../format.js';
 import { normalizeUrl } from '../logic/downloads.js';
+import { LIST_FILE, LIST_FILE_LIMIT, batchBody, initialSelection, listSummary, looksLikeList, rowNote } from '../logic/lectures.js';
 import { LANGUAGES, MODELS, PROFILES, transcribePayload } from '../logic/settings.js';
 import { on, state, updateSettings } from '../state.js';
 import { jobCreated } from './transcripts.js';
@@ -25,7 +28,8 @@ export function validateFile(file) {
   return '';
 }
 
-const local = { source: 'file', file: null, busy: false };
+const SOURCES = ['file', 'url', 'list'];
+const local = { source: 'file', file: null, busy: false, items: [], selected: new Set(), titles: [], folder: '', finding: false };
 let navigateTo = () => {};
 const el = id => byId(id);
 
@@ -70,7 +74,7 @@ function syncFromSettings() {
 
 function chooseSource(source, focus = false) {
   local.source = source;
-  for (const key of ['file', 'url']) {
+  for (const key of SOURCES) {
     const tab = el(`tab-${key}`);
     const on = key === source;
     tab.classList.toggle('active', on);
@@ -78,7 +82,7 @@ function chooseSource(source, focus = false) {
     tab.tabIndex = on ? 0 : -1;
     setHidden(el(`panel-${key}`), !on);
   }
-  if (focus) (source === 'url' ? el('source-url') : el(`tab-${source}`)).focus();
+  if (focus) (source === 'url' ? el('source-url') : source === 'list' && !local.items.length ? el('lecture-text') : el(`tab-${source}`)).focus();
   updateStart();
 }
 
@@ -101,18 +105,116 @@ function updateStart() {
   if (local.busy) return;
   const health = state.health;
   const engineMissing = health && (health.engine_ready === false || health.ffmpeg === false);
-  const ready = local.source === 'file' ? Boolean(local.file) : Boolean(el('source-url').value.trim());
+  const list = local.source === 'list';
+  const count = local.selected.size;
+  const ready = list ? count > 0 && (!el('lecture-save').checked || Boolean(local.folder))
+    : local.source === 'file' ? Boolean(local.file) : Boolean(el('source-url').value.trim());
   el('start-button').disabled = !state.online || engineMissing || !ready;
-  setText(el('start-label'), 'Yazıya dönüştür');
+  setText(el('start-label'), list && count ? `${count} kaydı yazıya dönüştür` : 'Yazıya dönüştür');
   setText(el('start-note'), !state.online ? 'Yerel uygulamaya bağlanılamıyor.'
     : engineMissing ? 'Konuşma motoru kurulu değil. Proje klasöründe kurulum betiğini çalıştır.'
-      : !ready ? (local.source === 'file' ? 'Önce bir dosya seç.' : 'Önce bir bağlantı yapıştır.')
+      : !ready && list ? (!local.items.length ? 'Önce bağlantıları bul.' : !count ? 'En az bir kayıt seç.' : 'Kaydedilecek klasörü seç.')
+        : !ready ? (local.source === 'file' ? 'Önce bir dosya seç.' : 'Önce bir bağlantı yapıştır.')
         : 'İşlem arka planda sürer; pencereyi kapatsan da devam eder.');
+}
+
+// ───────────────────────── toplu ─────────────────────────
+
+function renderList() {
+  const found = local.items.length > 0;
+  setHidden(el('lecture-input'), found);
+  setHidden(el('lecture-result'), !found);
+  el('lecture-list').replaceChildren(...local.items.map((item, index) => {
+    const box = h('input', { type: 'checkbox', checked: local.selected.has(index), disabled: Boolean(item.same_as), 'aria-label': `${index + 1}. kaydı seç` });
+    box.addEventListener('change', () => {
+      if (box.checked) local.selected.add(index); else local.selected.delete(index);
+      summarize();
+    });
+    const name = h('input', { type: 'text', value: local.titles[index], maxlength: 250, disabled: Boolean(item.same_as),
+      placeholder: 'Ad (boşsa sitedeki ad)', 'aria-label': `${index + 1}. kaydın adı` });
+    name.addEventListener('input', () => { local.titles[index] = name.value; });
+    return h('li', { class: item.same_as || item.existing ? 'lecture dim' : 'lecture', title: item.url }, box,
+      h('div', { class: 'lecture-text' }, name, h('span', { class: 'hint', text: rowNote(item) })));
+  }));
+  summarize();
+}
+
+function summarize() {
+  setText(el('lecture-summary'), listSummary(local.items, local.selected));
+  updateStart();
+}
+
+async function findLinks(text = el('lecture-text').value) {
+  if (local.finding) return;
+  if (!text.trim()) { toast('Önce bağlantıları yapıştır ya da bir dosya aç.', { type: 'error' }); return; }
+  local.finding = true;
+  el('lecture-find').disabled = true;
+  setText(el('lecture-find').querySelector('span'), 'Kayıtlara bakılıyor…');
+  try {
+    const { items } = await post('/api/jobs/batch/preview', { text });
+    if (!items.length) { toast('Bu metinde http(s) bağlantısı yok.', { type: 'error' }); return; }
+    local.items = items;
+    local.selected = initialSelection(items);
+    local.titles = items.map(item => item.title);
+    renderList();
+  } catch (error) {
+    toastError(error);
+  } finally {
+    local.finding = false;
+    el('lecture-find').disabled = false;
+    setText(el('lecture-find').querySelector('span'), 'Bağlantıları bul');
+  }
+}
+
+async function openList(file) {
+  if (!file) return;
+  if (!LIST_FILE.test(file.name) || file.size > LIST_FILE_LIMIT) {
+    toast('En çok 1 MB’lık bir .md ya da .txt dosyası seç.', { type: 'error' });
+    return;
+  }
+  const text = await file.text();
+  chooseSource('list');
+  el('lecture-text').value = text;
+  await findLinks(text);
+}
+
+async function chooseTarget() {
+  try {
+    let picked = await pickFolder(local.folder, 'Transkriptler nereye kaydedilsin?');
+    if (picked === undefined) picked = await promptDialog({ title: 'Transkriptler nereye kaydedilsin?', label: 'Klasör yolu', value: local.folder, confirmLabel: 'Seç', maxLength: 4096 });
+    if (picked) local.folder = picked;
+  } catch (error) { toastError(error); }
+  setText(el('lecture-path'), local.folder);
+  updateStart();
+}
+
+async function startList(options) {
+  local.busy = true;
+  el('start-button').disabled = true;
+  setText(el('start-label'), 'Ekleniyor…');
+  try {
+    const save = el('lecture-save').checked;
+    const result = await post('/api/jobs/batch', batchBody(local.items, local.selected, local.titles,
+      { options, folder: save ? local.folder : '', format: el('lecture-format').value }));
+    local.items = [];
+    local.selected = new Set();
+    el('lecture-text').value = '';
+    renderList();
+    for (const job of result.created.slice(0, 1)) await jobCreated(job);
+    toast(`${result.created.length} kayıt sıraya alındı${save ? '; bitenler klasöre kaydedilecek' : ''}.`, { type: 'success' });
+    navigateTo({ view: 'transcripts', job: result.created[0]?.id || null });
+  } catch (error) {
+    toastError(error);
+  } finally {
+    local.busy = false;
+    updateStart();
+  }
 }
 
 async function start() {
   if (local.busy) return;
   const options = { action: 'transcribe', ...transcribePayload(currentValues()).transcribe };
+  if (local.source === 'list') { await startList(options); return; }
   let url = null;
   if (local.source === 'file') {
     const error = validateFile(local.file);
@@ -182,11 +284,13 @@ export function initNewView({ navigate }) {
 
   el('tab-file').addEventListener('click', () => chooseSource('file'));
   el('tab-url').addEventListener('click', () => chooseSource('url', true));
-  for (const key of ['file', 'url']) {
+  el('tab-list').addEventListener('click', () => chooseSource('list', true));
+  for (const key of SOURCES) {
     el(`tab-${key}`).addEventListener('keydown', event => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        const next = key === 'file' ? 'url' : 'file';
+        const step = event.key === 'ArrowRight' ? 1 : SOURCES.length - 1;
+        const next = SOURCES[(SOURCES.indexOf(key) + step) % SOURCES.length];
         chooseSource(next);
         el(`tab-${next}`).focus();
       }
@@ -211,12 +315,31 @@ export function initNewView({ navigate }) {
     drop.classList.remove('drag-over');
     const files = event.dataTransfer?.files;
     if (!files?.length) return;
+    if (LIST_FILE.test(files[0].name)) { openList(files[0]); return; }
     if (files.length > 1) toast('İlk dosya seçildi. Diğer kayıtları ayrıca ekleyebilirsin.');
     chooseFile(files[0]);
   });
   // Never let a stray drop navigate the app window away.
   window.addEventListener('dragover', event => event.preventDefault());
   window.addEventListener('drop', event => event.preventDefault());
+
+  el('source-url').addEventListener('paste', event => {
+    const text = event.clipboardData?.getData('text/plain') || '';
+    if (!looksLikeList(text)) return;
+    event.preventDefault();
+    chooseSource('list');
+    el('lecture-text').value = text;
+    findLinks(text);
+  });
+  el('lecture-find').addEventListener('click', () => findLinks());
+  el('lecture-open').addEventListener('click', () => el('lecture-file').click());
+  el('lecture-file').addEventListener('change', event => { openList(event.target.files[0]); event.target.value = ''; });
+  el('lecture-back').addEventListener('click', () => { local.items = []; local.selected = new Set(); renderList(); el('lecture-text').focus(); });
+  el('lecture-save').addEventListener('change', () => {
+    setHidden(el('lecture-target'), !el('lecture-save').checked);
+    if (el('lecture-save').checked && !local.folder) chooseTarget(); else updateStart();
+  });
+  el('lecture-folder').addEventListener('click', chooseTarget);
 
   el('source-url').addEventListener('input', updateStart);
   el('source-url').addEventListener('keydown', event => { if (event.key === 'Enter') start(); });

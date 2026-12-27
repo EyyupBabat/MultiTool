@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import subprocess
 import time
 from typing import Callable
 
@@ -15,6 +16,10 @@ from typing import Callable
 # the rest covers one block of audio (engine.BLOCK_SECONDS) and the spectrogram made from it.
 MODEL_OVERHEAD = 800 * 1024 * 1024
 WAIT_SECONDS = 90.0
+# On the card the model is held as int8: large-v3 (3.1 GB file) was measured at about 2.4 GB in use.
+CARD_MODEL_SHARE = 0.55
+CARD_OVERHEAD = 750 * 1024 * 1024
+CARD_WAIT_SECONDS = 600.0
 MEMINFO = Path('/proc/meminfo')
 
 
@@ -62,6 +67,40 @@ def wait_for_model(model_path, update: Callable[..., None], *, wait: float = WAI
         update(message=f'Bellek bekleniyor: {_gb(needed)} gerekli, {_gb(free)} boş…')
         sleep(3.0)
         waited += 3.0
+
+
+def card_bytes() -> tuple[int, int] | None:
+    """``(free, total)`` memory of the first NVIDIA card; ``None`` when it cannot be read."""
+    try:
+        output = subprocess.run(['nvidia-smi', '--query-gpu=memory.free,memory.total', '--format=csv,noheader,nounits'],
+                                capture_output=True, text=True, timeout=10, check=True).stdout
+        free, total = output.splitlines()[0].split(',')
+        return int(free) * 1024 ** 2, int(total) * 1024 ** 2
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+
+
+def wait_for_card(model_path, update: Callable[..., None], *, wait: float = CARD_WAIT_SECONDS,
+                  sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Wait while another program fills the card: the CPU is many times slower than a short wait.
+
+    Returns ``False`` when the card stayed full (the caller tries it anyway, then the CPU).
+    """
+    try:
+        needed = int((Path(model_path) / 'model.bin').stat().st_size * CARD_MODEL_SHARE) + CARD_OVERHEAD
+    except (OSError, TypeError):
+        return True
+    waited = 0.0
+    while True:
+        card = card_bytes()
+        if card is None or card[1] < needed or card[0] >= needed:
+            return True
+        if waited >= wait:
+            return False
+        update(message=f'Ekran kartını başka bir program kullanıyor: {_gb(needed)} gerekli, {_gb(card[0])} boş. '
+                       'Boşalınca başlayacak…')
+        sleep(5.0)
+        waited += 5.0
 
 
 def volunteer() -> None:

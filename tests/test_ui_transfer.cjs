@@ -735,3 +735,24 @@ test('channel playlists: tab of a link, one collection per playlist, failures re
   const plain = await submitCollections(post, { kind: 'playlist', title: 'T', entries: [{ url: 'u' }] }, new Set(['u']), { targetDir: '/f' });
   assert.equal(plain.created, 1);
 });
+
+test('lecture list: selection, notes and batch body', async () => {
+  const { LIST_FILE, batchBody, initialSelection, listSummary, looksLikeList, rowNote } = await load('logic/lectures.js');
+  const items = [
+    { url: 'https://x.example/1', title: 'Bir', date: '19.12.2026', duration: 1560, same_as: null, existing: null },
+    { url: 'https://x.example/2', title: '', date: '', duration: 0, same_as: null, existing: { id: 'a', active: false } },
+    { url: 'https://x.example/1', title: 'Bir', date: '', duration: 0, same_as: 1, existing: null },
+  ];
+  const selected = initialSelection(items);
+  assert.deepEqual([...selected], [0]);
+  assert.equal(rowNote(items[0]), '19.12.2026 · 26:00');
+  assert.equal(rowNote(items[1]), 'Zaten yazıya dökülmüş');
+  assert.equal(rowNote(items[2]), '1. bağlantıyla aynı kayıt');
+  assert.equal(listSummary(items, selected), '3 bağlantı · 1 seçili · 1 tekrar · 1 zaten var');
+  const body = batchBody(items, selected, [' Ad '], { options: {}, folder: '/d', format: 'md' });
+  assert.deepEqual(body, { items: [{ url: 'https://x.example/1', title: 'Ad' }], options: {}, folder: '/d', format: 'md', repeat: false });
+  assert.equal(batchBody(items, new Set([1]), [], { options: {} }).repeat, true);
+  assert.equal(looksLikeList('https://x.example/1'), false);
+  assert.equal(looksLikeList('https://x.example/1\nhttps://x.example/2'), true);
+  assert.ok(LIST_FILE.test('Lİnk.md') && !LIST_FILE.test('ders.mp4'));
+});

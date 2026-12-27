@@ -21,7 +21,7 @@ from .paths import downloads_directory
 from .settings import atomic_write_json
 
 ACTIVE = frozenset({'queued', 'downloading', 'waiting_network', 'preparing', 'loading_model', 'transcribing'})
-PRIVATE_FIELDS = frozenset({'source_path', 'resume_source_path', 'url', 'media_path', 'headers'})
+PRIVATE_FIELDS = frozenset({'source_path', 'resume_source_path', 'url', 'media_path', 'headers', 'source_key'})
 PRIVATE_OPTIONS = frozenset({'source_page', 'browser_profile'})
 
 
@@ -86,6 +86,13 @@ class Store:
             self.jobs[id].update(fields, updated_at=now())
             self.save(self.jobs[id])
 
+    def report(self, id: str, fields: dict[str, Any]) -> None:
+        """Worker update: a name given by the user is not replaced by the site's title."""
+        with self.lock:
+            if self.jobs.get(id, {}).get('title_locked'):
+                fields = {key: value for key, value in fields.items() if key != 'title'}
+            self.update(id, **fields)
+
     def create(self, title: str, source_type: str, options: dict[str, Any], **fields: Any) -> dict[str, Any]:
         id = str(uuid.uuid4())
         created = now()
@@ -136,7 +143,7 @@ class Store:
                 event = self.events[id]
                 if event.is_set():
                     continue
-                result = run_job(job, self.directory(id), lambda **kw: self.update(id, **kw), event.is_set)
+                result = run_job(job, self.directory(id), lambda **kw: self.report(id, kw), event.is_set)
                 if event.is_set():
                     raise JobCancelled()
                 action = job['options'].get('action')
@@ -146,7 +153,8 @@ class Store:
                            'Dosya İndirilenler klasörüne kaydedildi.' if action == 'download' else
                            'Transkript hazır.' if result.get('segments') else
                            'Bu kayıtta konuşma algılanamadı. Dil seçimini ve ses izini kontrol et.')
-                self.update(id, **result, status='completed', progress=100, message=message)
+                self.report(id, {**result, 'status': 'completed', 'progress': 100, 'message': message})
+                self._export(id)
             except JobCancelled:
                 self.update(id, status='cancelled', message='İşlem iptal edildi.')
             except JobNotFound:
@@ -156,6 +164,21 @@ class Store:
                 self.update(id, status='failed', error=str(exc)[:1800], message='İşlem tamamlanamadı.')
             finally:
                 work_queue.task_done()
+
+    def _export(self, id: str) -> None:
+        """Save the finished transcript into the folder chosen for the batch."""
+        job = self.get(id)
+        target = job.get('export')
+        if not target or not job.get('segments'):
+            return
+        from .transcript_export import save
+        try:
+            path = save(public_job(job), Path(target['folder']), target['format'])
+            self.update(id, export={**target, 'filename': path.name, 'error': ''},
+                        message=f'Transkript hazır; {path.name} klasöre kaydedildi.')
+        except OSError as exc:
+            self.update(id, export={**target, 'filename': '', 'error': exc.strerror or str(exc)},
+                        message='Transkript hazır ama klasöre yazılamadı. “Klasöre aktar” ile yeniden dene.')
 
     def _publish_source(self, id: str, result: dict[str, Any]) -> None:
         """Copy the downloaded source into the user's Downloads folder (never overwrite)."""

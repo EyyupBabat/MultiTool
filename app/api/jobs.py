@@ -1,7 +1,7 @@
 """Transcription job endpoints: ``/api/jobs*``, ``/api/transcribe``, ``/api/media/inspect``."""
 from __future__ import annotations
 
-import json
+import asyncio
 import mimetypes
 from pathlib import Path
 import shutil
@@ -10,11 +10,12 @@ from typing import Any
 from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import desktop
-from ..settings import SettingsStore
+from .. import desktop, lectures, transcript_export
+from ..settings import SettingsError, SettingsStore, checked_folder
 from ..store import ACTIVE, JobNotFound, Store, public_job
 
 router = APIRouter()
@@ -86,6 +87,29 @@ class URLJob(BaseModel):
     options: Options = Field(default_factory=Options)
 
 
+class BatchText(BaseModel):
+    text: str = Field(max_length=1_000_000)
+
+
+class BatchItem(BaseModel):
+    url: str = Field(max_length=8192)
+    title: str = Field(default='', max_length=250)
+
+
+class BatchJobs(BaseModel):
+    items: list[BatchItem] = Field(min_length=1, max_length=lectures.MAX_LINKS)
+    options: Options = Field(default_factory=Options)
+    folder: str = Field(default='', max_length=4096)
+    format: str = 'txt'
+    repeat: bool = False        # transcribe again what is already in the library
+
+
+class ExportJobs(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000)
+    folder: str = Field(min_length=1, max_length=4096)
+    format: str = 'txt'
+
+
 class EditJob(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=250)
     segments: list[dict] | None = None
@@ -136,11 +160,11 @@ def open_window_async(job: str | None = None, view: str | None = None) -> None:
 
 
 def enqueue_url(request: Request, url: str, options: dict[str, Any], title: str = '',
-                headers: dict[str, str] | None = None) -> dict[str, Any]:
+                headers: dict[str, str] | None = None, **fields: Any) -> dict[str, Any]:
     url = validate_http_url(url)
     store = jobs_store(request)
     inspecting = options['action'] == 'inspect'
-    extra: dict[str, Any] = {'url': url, 'hidden': inspecting}
+    extra: dict[str, Any] = {'url': url, 'hidden': inspecting, 'source_key': lectures.source_key(url), **fields}
     if headers:
         extra['headers'] = headers
     job = store.create(title.strip() or urlparse(url).hostname or 'Bağlantı', 'url', options, **extra)
@@ -202,6 +226,107 @@ async def upload_job(request: Request, file: UploadFile = File(...), options: st
 async def url_job(body: URLJob, request: Request):
     options = body.options.checked(settings_store(request).section('transcribe'))
     return enqueue_url(request, body.url, options)
+
+
+def known_sources(store: Store) -> dict[str, dict[str, Any]]:
+    """Recordings already transcribed or waiting, by ``lectures.source_key``."""
+    known: dict[str, dict[str, Any]] = {}
+    with store.lock:
+        jobs = [(j.get('source_key'), j.get('url'), j['id'], j['title'], j['status'], bool(j.get('segments')))
+                for j in store.jobs.values() if not j.get('hidden') and j.get('url')]
+    for key, url, id, title, status, spoken in jobs:
+        if status in ACTIVE or (status == 'completed' and spoken):
+            known[key or lectures.source_key(url)] = {'id': id, 'title': title, 'active': status in ACTIVE}
+    known.pop('', None)
+    return known
+
+
+def export_folder(folder: str) -> str:
+    try:
+        return checked_folder(folder)
+    except SettingsError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+def export_format(value: str) -> str:
+    if value not in transcript_export.FORMATS:
+        raise HTTPException(422, 'Desteklenmeyen dışa aktarma biçimi.')
+    return value
+
+
+@router.post('/api/jobs/batch/preview')
+async def preview_batch(body: BatchText, request: Request):
+    """Links in pasted text or a ``.md`` / ``.txt`` list, with lecture names and duplicates."""
+    links = lectures.links_from_text(body.text)
+    known = known_sources(jobs_store(request))
+    first: dict[str, int] = {}
+    for index, link in enumerate(links):
+        first.setdefault(link['key'], index)
+    limit = asyncio.Semaphore(6)
+
+    async def describe(url: str) -> dict[str, Any]:
+        async with limit:
+            return await run_in_threadpool(lectures.fetch_metadata, url)
+
+    keys = list(first)
+    details = dict(zip(keys, await asyncio.gather(*(describe(links[first[key]]['url']) for key in keys))))
+    lectures.unify_courses(list(details.values()))
+    items = []
+    for index, link in enumerate(links):
+        meta = details[link['key']]
+        old = known.get(link['key'])
+        items.append({'url': link['url'], 'title': link['label'] or meta.get('title', ''),
+                      'date': meta.get('date', ''), 'duration': meta.get('duration', 0),
+                      'same_as': first[link['key']] + 1 if first[link['key']] != index else None,
+                      'existing': old})
+    return {'items': items, 'limit': lectures.MAX_LINKS}
+
+
+@router.post('/api/jobs/batch', status_code=201)
+async def batch_jobs(body: BatchJobs, request: Request):
+    """Queue several recordings in the given order; each one is saved to ``folder`` when it is done."""
+    options = body.options.checked(settings_store(request).section('transcribe'))
+    if options['action'] != 'transcribe':
+        raise HTTPException(422, 'Toplu ekleme yalnızca yazıya dökmek içindir.')
+    target = {'folder': export_folder(body.folder), 'format': export_format(body.format)} if body.folder.strip() else None
+    urls = [validate_http_url(item.url) for item in body.items]      # all or nothing
+    known = {} if body.repeat else known_sources(jobs_store(request))
+    seen: set[str] = set()
+    created, skipped = [], []
+    for item, url in zip(body.items, urls):
+        key = lectures.source_key(url) or url
+        if key in seen or key in known:
+            skipped.append({'url': url, 'existing': known.get(key)})
+            continue
+        seen.add(key)
+        title = item.title.strip()
+        fields: dict[str, Any] = {'title_locked': bool(title)}
+        if target:
+            fields['export'] = dict(target)
+        created.append(enqueue_url(request, url, options, title, **fields))
+    return {'created': created, 'skipped': skipped}
+
+
+@router.post('/api/jobs/export')
+def export_jobs(body: ExportJobs, request: Request):
+    """Save many transcripts into one folder, named after the recordings."""
+    folder, format = export_folder(body.folder), export_format(body.format)
+    store = jobs_store(request)
+    saved, skipped = [], 0
+    for id in dict.fromkeys(body.ids):
+        try:
+            job = store.get(id)
+        except JobNotFound:
+            skipped += 1
+            continue
+        if job['status'] in ACTIVE or not job.get('segments'):
+            skipped += 1
+            continue
+        try:
+            saved.append(transcript_export.save(public_job(job), Path(folder), format).name)
+        except OSError as exc:
+            raise HTTPException(500, f'Klasöre yazılamadı ({exc.strerror or exc}). {len(saved)} dosya kaydedildi.') from None
+    return {'saved': saved, 'skipped': skipped, 'folder': folder}
 
 
 @router.post('/api/media/inspect', status_code=201)
@@ -299,7 +424,7 @@ async def edit_job(id: str, body: EditJob, request: Request):
     if body.title is not None:
         if not body.title.strip():
             raise HTTPException(422, 'Başlık boş olamaz.')
-        fields['title'] = body.title.strip()
+        fields.update(title=body.title.strip(), title_locked=True)
     if body.segments is not None:
         if job['status'] in ACTIVE:
             raise HTTPException(409, 'Düzenlemek için işlemin bitmesini bekle.')
@@ -325,30 +450,14 @@ async def job_media(id: str, request: Request):
     return FileResponse(path, media_type='audio/wav')
 
 
-def timestamp(seconds: float, sep: str = ',') -> str:
-    milliseconds = max(0, round(float(seconds) * 1000))
-    hours, milliseconds = divmod(milliseconds, 3600000)
-    minutes, milliseconds = divmod(milliseconds, 60000)
-    secs, milliseconds = divmod(milliseconds, 1000)
-    return f'{hours:02}:{minutes:02}:{secs:02}{sep}{milliseconds:03}'
-
-
 @router.get('/api/jobs/{id}/export')
 async def export_job(id: str, request: Request, format: str = 'txt'):
     job = get_or_404(jobs_store(request), id)
-    if format not in {'txt', 'srt', 'vtt', 'json'}:
+    if format not in transcript_export.FORMATS:
         raise HTTPException(422, 'Desteklenmeyen dışa aktarma biçimi.')
     if job['status'] in ACTIVE or not job['segments']:
         raise HTTPException(409, 'Dışa aktarılacak transkript henüz hazır değil.')
-    if format == 'json':
-        output = json.dumps(public_job(job), ensure_ascii=False, indent=2)
-    elif format == 'txt':
-        output = '\n'.join(s['text'] for s in job['segments']) + '\n'
-    else:
-        sep = '.' if format == 'vtt' else ','
-        output = 'WEBVTT\n\n' if format == 'vtt' else ''
-        for index, segment in enumerate(job['segments'], 1):
-            output += f"{index}\n{timestamp(segment['start'], sep)} --> {timestamp(segment['end'], sep)}\n{segment['text']}\n\n"
+    output = transcript_export.render(public_job(job), format)
     filename = quote(job['title'], safe='') + '.' + format
     return Response(output, media_type='application/json' if format == 'json' else 'text/plain',
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{filename}"})

@@ -374,3 +374,14 @@ Tamamlanınca `notify_on_complete` → `notify-send` (Linux) bildirimi.
 
 - `POST /api/collections[/preview]` Mix kabul eder (`watch?v=…&list=RD…`, `ytinfo.mix_of`, en çok `MIX_LIMIT` = 200).
 - content.js: yer türü `watch` (pencereye göre), kapak düğmesi `cover` (yer türü `preview`).
+
+# v3.7 — sözleşme eki
+
+- `POST /api/jobs/batch/preview {text}` → `{items:[{url,title,date,duration,same_as,existing}], limit}`. `same_as`: ilk geçtiği sıra (1'den).
+- `POST /api/jobs/batch {items:[{url,title}], options, folder, format, repeat}` → `{created, skipped}`; bir adres geçersizse hiçbiri eklenmez.
+- `POST /api/jobs/export {ids, folder, format}` → `{saved, skipped, folder}`. Biçimler: `txt|md|srt|vtt|json`.
+- İş kaydı ek alanları: `title_locked`, `export {folder, format, filename, error}`, `source_key` (gizli).
+- İşçiden gelen güncellemeler `Store.report` ile yazılır (`title_locked` ise ad korunur).
+- Modüller: `app/lectures.py` (bağlantılar, aynı kayıt anahtarı, `metadata.xml`), `app/transcript_export.py` (biçimler, klasöre yazma),
+  `memory.wait_for_card` (ekran kartı bekleme), `engine.is_phantom` (uydurma satırlar).
+- `GET /api/extension/info` sürümü uzantının `manifest.json` dosyasından okur; uygulama sürümünden bağımsızdır.

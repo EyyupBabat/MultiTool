@@ -749,6 +749,20 @@ progress.bar-thin { height: 6px; }
 .new-source, .new-options { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .new-source .card-head, .new-options .card-head { margin-bottom: 0; }
 .new-source .segmented { align-self: flex-start; }
+.lecture-input, .lecture-result { display: flex; flex-direction: column; gap: 12px; }
+.lecture-input[hidden], .lecture-result[hidden], .lecture-actions[hidden] { display: none; }
+.lecture-input textarea { font-size: 13px; resize: vertical; }
+.lecture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lecture-actions .hint { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.lecture-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lecture-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.lecture { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 12px; }
+.lecture + .lecture { border-top: 1px solid var(--border); }
+.lecture > input { margin-top: 10px; accent-color: var(--accent); }
+.lecture-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lecture-text input { width: 100%; height: 34px; }
+.lecture.dim .lecture-text { opacity: 0.6; }
+.library-export { align-self: flex-start; }
 .dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px;
   min-height: 260px; padding: 32px 24px;

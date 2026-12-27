@@ -95,3 +95,8 @@
 ### 3.6.1
 - Python 267, arayüz 31, uzantı 103 test geçti. Düğmeler gerçek youtube.com'da (oturumsuz, Brave motoru) denendi: izleme sayfası, Mix paneli, arama
   sonuçları, küçük kapaklar, sürükleme. Bir Mix gerçekten okundu (169 video). İndirme başlatılmadı; oturum açık ana sayfa denenmedi.
+
+### 3.7.0
+- Python 284, arayüz 32, uzantı 103 test geçti. Toplu ekranı Chromium'da (başsız) 16 bağlantılı gerçek ders listesiyle denendi: adlar, tarihler,
+  süreler geldi, tekrar eden bağlantı ayıklandı; 1200 ve 620 px'te taşma yok.
+- Uzantı dosyaları değişmedi (3.6.1).
