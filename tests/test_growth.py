@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 
 from app.downloads import segmented
+from app.downloads.manager import DownloadManager
 from app.downloads.segmented import GROW_EVERY, SegmentedDownloader, _Growth
+from app.settings import SettingsStore
 from tests.http_fixture import FileServer
 
 MB = 1024 * 1024
@@ -42,6 +44,30 @@ class GrowthTests(unittest.TestCase):
         growth = _Growth(8, 24)
         self.assertEqual([growth.decide(t * GROW_EVERY, t * 9 * MB, 5 * MB) for t in range(6)], [0] * 6)
         self.assertEqual([_Growth(8, 24).decide(t * GROW_EVERY, 0, 10 ** 9) for t in range(6)], [0] * 6)
+
+
+class ManagerGrowthTests(unittest.TestCase):
+    def test_a_real_download_grows_and_the_host_is_remembered(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        settings = SettingsStore(Path(temp.name) / 'settings.json')
+        with FileServer(bytes(24 * MB), delay=0.01) as server, patch.object(segmented, 'GROW_EVERY', 0.3), \
+                patch.object(segmented, 'GROW_WARMUP', 0.05), patch.object(segmented, 'GROW_LEFT', 0.3):
+            manager = DownloadManager(Path(temp.name) / 'd', settings, lambda: Path(temp.name) / 'out',
+                                      notifier=lambda *a: None, scanner=lambda p: {}, scanner_available=lambda: False)
+            manager.start()
+            self.addCleanup(manager.shutdown)
+            most = {}
+            for name, wanted in (('otomatik', None), ('sabit', 4)):
+                id = manager.create(url=f'{server.url}?{name}', mode='file', connections=wanted)['id']
+                deadline = time.monotonic() + 20
+                while manager.get(id)['status'] != 'completed' and time.monotonic() < deadline:
+                    most[name] = max(most.get(name, 0), manager.get(id)['active_connections'])
+                    time.sleep(0.02)
+                self.assertEqual(manager.get(id)['status'], 'completed')
+        self.assertGreater(most['otomatik'], 8)
+        self.assertEqual(most['sabit'], 4, 'a number chosen by the user stays')
+        self.assertGreater(manager.fastest['127.0.0.1'], 8)
 
 
 class EngineGrowthTests(unittest.TestCase):

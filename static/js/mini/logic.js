@@ -130,7 +130,7 @@ export function connectionCounts(record) {
   let active = num(record?.active_connections);
   if (active === null) active = segments.filter(s => s.active).length;
   if (record?.status !== 'downloading') active = 0;
-  const total = num(record?.connections) || segments.length || 1;
+  const total = Math.max(active, num(record?.connections) || segments.length || 1);   // grows while it helps
   return { active, total, text: `${active}/${total}` };
 }
 

@@ -410,7 +410,7 @@ code { font-family: var(--mono); }
 
 .limit { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .limit-input { position: relative; display: inline-flex; align-items: center; }
-.limit-input input { width: 104px; height: 32px; padding: 0 46px 0 10px; font-variant-numeric: tabular-nums; }
+.limit .limit-input input { flex: none; width: 88px; height: 32px; padding: 0 42px 0 8px; font-variant-numeric: tabular-nums; }
 .limit-input span { position: absolute; right: 9px; color: var(--faint); font-size: 11px; pointer-events: none; }
 
 /* ───────────────────────── controls ───────────────────────── */
@@ -755,3 +755,4 @@ code.extra-value { font: 500 11.5px/1.45 var(--mono); color: var(--text); }
 .cf-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cf-field select option { background: var(--surface-2); }
 .field-hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+#btn-hide .i { display: none; }

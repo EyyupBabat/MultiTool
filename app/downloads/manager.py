@@ -523,13 +523,13 @@ class DownloadManager:
             'total_bytes': None,
             'downloaded_bytes': 0, 'speed_bps': 0, 'eta_seconds': None,
             'connections': connections or defaults['connections'], 'active_connections': 0,
-            # The number shown in a dialog is the starting point too, unless the user changed it there.
-            'auto_connections': defaults['auto_connections'] and connections in (None, defaults['connections']),
             'resumable': kind == 'media', 'segments': [], 'media': media_choice if kind == 'media' else None,
             'error': None, 'saved_path': None,
             'message': AWAITING_FOLDER if awaiting_folder else 'Sıraya alındı.' if start else QUEUE_WAITING,
             'created_at': stamp, 'updated_at': stamp, 'finished_at': None, 'source': source,
             **copy.deepcopy(V31_DEFAULTS),
+            # The number shown in a dialog is the starting point too, unless the user changed it there.
+            'auto_connections': defaults['auto_connections'] and connections in (None, defaults['connections']),
             'estimated_bytes': estimate.entry_bytes(duration, media_choice, short) if kind == 'media' else None,
             'speed_limit_kbps': max(0, min(MAX_SPEED_LIMIT_KBPS, int(speed_limit_kbps or 0))),
             'in_queue': not start,
