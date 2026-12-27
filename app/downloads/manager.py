@@ -124,7 +124,7 @@ LIMIT_WAITING = {
     'pages': 'YouTube istekleri bir süreliğine sınırladı; sırada bekliyor, kendiliğinden sürecek.',
 }
 HELD_UP = ('bot değilim', 'sınırladı')     # errors of older versions that waiting would have solved
-WHISPER_AFTER = 2          # refusals in a row before speech-to-text takes over from captions
+WHISPER_AFTER = 3          # refusals in a row before speech-to-text takes over from captions
 INTERRUPTED = 'Uygulama kapandığı için duraklatıldı; devam ettirebilirsin.'
 MAX_BOT_WAITS = 48         # tries of one video before it is given up
 MOST_CONNECTIONS = 24      # adaptive growth never goes beyond this
@@ -248,6 +248,7 @@ class DownloadManager:
         ytinfo.set_pace(self.pace)
         for cooldown in (ytinfo.bot, ytinfo.pages, captions.cooldown):
             cooldown.remember_in(root.parent)
+        captions.rhythm.remember_in(root.parent)
         self._speed = 0.0                               # usual total speed, see typical_speed()
         self.fastest: dict[str, int] = {}               # host → connections that were fastest there
         self.archive = Archive(root.parent / 'archive.json')
@@ -488,7 +489,7 @@ class DownloadManager:
         kind_choice = media.get('kind', 'video') if media.get('kind') in MEDIA_KINDS else 'video'
         # "auto" follows the settings (lists, browser extension); "original" is an explicit choice.
         audio_format = media.get('audio_format') or 'auto'
-        if audio_format == 'auto' and kind_choice == 'audio':
+        if audio_format == 'auto' and (kind_choice == 'audio' or media.get('also_audio')):
             audio_format = defaults['audio_format']
         media_choice = {'kind': kind_choice,
                         'audio_format': 'auto' if audio_format == 'original' else audio_format,

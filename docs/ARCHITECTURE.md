@@ -390,7 +390,8 @@ Tamamlanınca `notify_on_complete` → `notify-send` (Linux) bildirimi.
 
 - `downloads/cooldown.py`: paylaşılan bekleme (`captions`, `bot`, `pages`), `<veri>/cooldown-<ad>.json`. `left() > 0` iken o yola istek gitmez.
 - `SourceBusy(lane, track)` hata değildir: kayıt `queued` kalır, `waiting_for` = `bot` | `limit`. `GET /api/youtube` ek: `reason`.
-- Altyazı: tek sıra, istekler arası 1,5 sn; kopmada yerinde 2 yeniden deneme; ikinci redden sonra `whisper_fallback` devreye girer.
+- Altyazı: tek sıra; istek aralığı `Rhythm` (1,5–20 sn, rette iki katı, 12 temiz yanıtta %15 azalır, `<veri>/rhythm-captions.json`);
+  kopmada yerinde 2 yeniden deneme; üst üste üçüncü redden sonra `whisper_fallback` devreye girer.
 - `segmented._Growth`: 1 sn ısınma + 1,5 sn ölçüm; adım +4 ya da yarısı kadar; adım, getirebileceğinin %40'ını getirmezse geri alınır.
   Ayar `download.auto_connections`; kayıt alanı `auto_connections`. En çok 24 bağlantı. Hız sınırı varken ölçüm yapılmaz.
 - Platform: `paths`, `sources`, `network.mac_*`, `memory`, `clipboard`, `desktop.notification_command`, `tools/install_native_host.py`, `launch.py`.

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from app.downloads import captions, fast_media, manager as manager_module, ytinfo
-from app.downloads.cooldown import Cooldown
+from app.downloads.cooldown import Cooldown, Rhythm
 from app.downloads.manager import DownloadManager
 from app.downloads.segmented import DownloadFailed, SourceBusy
 from app.settings import SettingsStore
@@ -53,6 +53,55 @@ class CooldownTests(unittest.TestCase):
             self.assertEqual(again(), (0, 0))
             next(Path(folder).glob('cooldown-*.json')).write_text('{')
             self.assertEqual(again(), (0, 0))
+
+
+class RhythmTests(unittest.TestCase):
+    @staticmethod
+    def play(rhythm, videos=200, burst=18, refill=1 / 6):
+        """A server that allows ``burst`` captions and then ``refill`` per second: (refusals, seconds)."""
+        now, tokens, stamp, refusals = 0.0, float(burst), 0.0, 0
+        pause = Cooldown('x', (60, 180, 600, 1200, 1800), clock=lambda: now)
+        done = 0
+        while done < videos:
+            now += pause.left()
+            tokens, stamp = min(burst, tokens + (now - stamp) * refill), now
+            if tokens >= 1:
+                tokens -= 1
+                done += 1
+                pause.answered()
+                rhythm.answered()
+            else:
+                refusals += 1
+                pause.refused()
+                rhythm.refused()
+            now += rhythm.gap
+        return refusals, now
+
+    def test_a_long_list_settles_below_the_limit(self):
+        fixed = Rhythm('sabit', 1.5, 1.5)
+        adaptive = Rhythm('uyan', 1.5, 20.0)
+        before, after = self.play(fixed), self.play(adaptive)
+        self.assertGreater(before[0], 10)
+        self.assertLessEqual(after[0], 5, (before, after))
+        self.assertLess(after[1], before[1] * 1.15, 'fewer refusals do not cost much time')
+
+    def test_no_limit_no_waiting_and_a_restart_remembers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            now = [1000.0]
+            rhythm = Rhythm('r', 1.5, 20.0, clock=lambda: now[0])
+            rhythm.remember_in(Path(folder))
+            for _ in range(50):
+                rhythm.answered()
+            self.assertEqual(rhythm.gap, 1.5)
+            for _ in range(9):
+                rhythm.refused()
+            self.assertEqual(rhythm.gap, 20.0)
+            again = Rhythm('r', 1.5, 20.0, clock=lambda: now[0])
+            again.remember_in(Path(folder))
+            self.assertEqual(again.gap, 20.0)
+            now[0] += 25 * 3600
+            again.remember_in(Path(folder))
+            self.assertEqual(again.gap, 1.5, 'yesterday says nothing')
 
 
 class TrackTests(unittest.TestCase):
@@ -135,10 +184,11 @@ class LongListTests(unittest.TestCase):
         ytinfo.clear()
         self.addCleanup(ytinfo.clear)
         self.addCleanup(captions.cooldown.remember_in, None)
+        self.addCleanup(captions.rhythm.remember_in, None)
         self.addCleanup(ytinfo.bot.remember_in, None)
         self.addCleanup(ytinfo.pages.remember_in, None)
         for target, name, value in (
-                (captions, 'SPACING', 0.005), (captions, 'DROP_RETRIES', (0.01, 0.02)), (captions, '_next_at', 0.0), (captions.cooldown, 'steps', QUICK),
+                (captions.rhythm, 'shortest', 0.005), (captions.rhythm, 'longest', 0.05), (captions.rhythm, 'gap', 0.005), (captions, 'DROP_RETRIES', (0.01, 0.02)), (captions, '_next_at', 0.0), (captions.cooldown, 'steps', QUICK),
                 (ytinfo.bot, 'steps', QUICK), (ytinfo.pages, 'steps', QUICK)):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -215,9 +265,9 @@ class LongListTests(unittest.TestCase):
         manager = self.manager(lambda path, title: sent.append(title) or 'is-1')
         self.addCleanup(manager.shutdown)
         with patch.object(captions.cooldown, 'steps', (300.0,)), patch.object(fast_media, 'run_fast_media', side_effect=fast):
-            captions.cooldown.refused()
-            captions.cooldown.try_now()
-            captions.cooldown.refused()
+            for _ in range(manager_module.WHISPER_AFTER):
+                captions.cooldown.try_now()
+                captions.cooldown.refused()
             self.fill(manager, 4, {**TRANSCRIPT, 'whisper_fallback': True})
             self.assertTrue(self.wait(lambda: self.states(manager).count('completed') == 4, 8))
         self.assertEqual(len(sent), 4)

@@ -238,7 +238,7 @@ class FastDownloadTests(unittest.TestCase):
             updates = []
             result = fast_media.run_fast_media(
                 'https://www.youtube.com/watch?v=abcdefghijk', '',
-                {'kind': 'video', 'video_format': 'mp4', 'video_height': 0, 'subtitles': True, 'also_audio': True},
+                {'kind': 'video', 'video_format': 'mp4', 'video_height': 0, 'subtitles': True, 'also_audio': True, 'audio_format': 'mp3'},
                 4, None, work, update=lambda **f: updates.append(f), should_stop=lambda: None,
                 min_split=1024, extract=lambda *a, **k: json.loads(json.dumps(info)))
             self.assertEqual(result.path.suffix, '.mp4')
@@ -246,7 +246,7 @@ class FastDownloadTests(unittest.TestCase):
                                     str(result.path)], capture_output=True, text=True)
             self.assertEqual(sorted(probe.stdout.split()), ['audio', 'subtitle', 'video'], 'captions are embedded too')
             suffixes = [suffix for _, suffix in result.extras]
-            self.assertEqual(suffixes, ['.tr.srt', '.txt', '.m4a'])
+            self.assertEqual(suffixes, ['.tr.srt', '.txt', '.mp3'])
             self.assertIn('Merhaba dünya', Path(result.extras[1][0]).read_text(encoding='utf-8'))
             self.assertTrue(any(u.get('status') == 'merging' for u in updates))
             totals = [u['total_bytes'] for u in updates if u.get('total_bytes')]
@@ -496,7 +496,7 @@ class ReadAheadTests(unittest.TestCase):
         track = captions.Track('tr', 'https://example.org/c', 'json3', False)
         self.addCleanup(setattr, captions, '_next_at', 0.0)
         self.addCleanup(captions.cooldown.answered)
-        with patch.object(captions, '_next_at', 0.0), patch.object(captions, 'SPACING', 0.05):
+        with patch.object(captions, '_next_at', 0.0), patch.object(captions.rhythm, 'gap', 0.05):
             with patch.object(captions, '_fetch', return_value='x'):
                 started = time.monotonic()
                 for _ in range(3):

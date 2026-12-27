@@ -98,3 +98,8 @@ test('popup and grabber pages reference existing local assets only', () => {
   }
   assert.match(readFileSync(join(ROOT, 'popup.html'), 'utf8'), /v3\.8\.0/);
 });
+
+test('the list panel explains every kind of waiting the server reports', () => {
+  const lists = readFileSync(join(ROOT, 'lists.js'), 'utf8');
+  for (const kind of ['bot', 'limit']) assert.ok(lists.includes(`waiting_for === '${kind}'`), kind);
+});

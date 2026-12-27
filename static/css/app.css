@@ -1262,7 +1262,7 @@ progress.bar-thin { height: 6px; }
 .ld-size[data-disk="tight"] { color: var(--warning); }
 .ld-size[data-disk="full"] { color: var(--danger); }
 .bot-banner { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); flex-wrap: wrap; }
-.bot-banner .banner-icon { background: var(--warning); color: #1b1300; }
+.bot-banner .banner-icon { background: var(--warning); color: var(--bg); }
 .bot-banner .banner-text { flex: 1 1 320px; }
 .bot-session { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .grp-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }

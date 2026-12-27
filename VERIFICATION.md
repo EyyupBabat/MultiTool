@@ -100,3 +100,15 @@
 - Python 285, arayüz 32, uzantı 103 test geçti. Toplu ekranı Chromium'da (başsız) 16 bağlantılı gerçek ders listesiyle denendi: adlar, tarihler,
   süreler geldi, tekrar eden bağlantı ayıklandı; 1200 ve 620 px'te taşma yok.
 - Uzantı dosyaları değişmedi (3.6.1).
+
+## 28 Aralık 2026 — 3.8.0
+- Linux: 317 Python, 32 arayüz, 105 uzantı testi geçti. Aynı Python testleri Windows Python 3.12.10 ile Wine altında da geçti
+  (platforma bağlı atlamalar dışında).
+- 60 transkript, sahte sunucu: 429, bot sorusu, kopan bağlantı ve ortada yeniden başlatma → 60 tamam, 0 hata.
+- Gerçek YouTube (hesapsız, 20 video, yalnızca altyazı): 18 tamamlandı; YouTube 429 verdi, 2 video sırada bekledi, 0 hata. Sınır en az
+  14 dakika sürdü; program kapatılıp açılınca bekleme korundu.
+- Gerçek dosyalar: Wikipedia görseli (JPG), YouTube MP4 480p, YouTube MP3.
+- Hız: bağlantı başına sınırlı yerel sunucuda 2,5 → 7,9 MB/sn (8 → 24 bağlantı). Sınırsız gerçek aynada (hattın kendisi dolu)
+  belirgin fark yok.
+- Bellek (60 sayfalık liste sonrası): 109 → 64 MB.
+- Denenmedi: macOS, Windows kurucusu (`setup.cmd`), GitHub Actions, uzantının yeni sürümü gerçek tarayıcıda.

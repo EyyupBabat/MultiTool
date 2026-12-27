@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 
 from .. import network
-from .cooldown import Cooldown
+from .cooldown import Cooldown, Rhythm
 from .segmented import DownloadFailed, make_client
 
 PREFERRED = ('tr', 'en')
@@ -26,9 +26,9 @@ FORMAT_ORDER = ('json3', 'vtt', 'srv3', 'srv1', 'ttml')
 MAX_TRACK_BYTES = 20 * 1024 * 1024
 TRACK_LIFE = 3 * 3600.0    # signed caption addresses live longer than this
 DROP_RETRIES = (1.0, 4.0)      # seconds before asking again after a dropped connection
-SPACING = 1.5              # the caption server answers 429 to bursts: one at a time, spaced out
 # After a 429 nobody asks for this long; it grows while the refusals go on (see cooldown.py).
 cooldown = Cooldown('captions', (60.0, 180.0, 600.0, 1200.0, 1800.0))
+rhythm = Rhythm('captions', shortest=1.5, longest=20.0)     # seconds between two caption requests
 
 _slot = threading.Lock()
 _next_at = 0.0
@@ -123,10 +123,12 @@ def fetch(track: Track, timeout: float = 20.0) -> str:
             text = _fetch_patiently(track, timeout)
         except CaptionsLimited:
             cooldown.refused()
+            rhythm.refused()
             raise CaptionsLimited(track=track) from None
         finally:
-            _next_at = time.monotonic() + SPACING
+            _next_at = time.monotonic() + rhythm.gap
         cooldown.answered()
+        rhythm.answered()
         return text
 
 

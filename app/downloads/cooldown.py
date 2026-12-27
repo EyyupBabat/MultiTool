@@ -86,3 +86,57 @@ class Cooldown:
         with self.lock:
             self.until = 0.0
             self._save()
+
+
+class Rhythm:
+    """Seconds between two requests: twice as long after a refusal, slowly shorter while all is well.
+
+    Without it a long list would run into the same limit again after every pause.
+    """
+    CLEAN = 12          # answers in a row before the gap shrinks a little
+
+    def __init__(self, name: str, shortest: float, longest: float, clock: Callable[[], float] = time.time):
+        self.name = name
+        self.shortest = shortest
+        self.longest = longest
+        self.clock = clock
+        self.path: Path | None = None
+        self.gap = shortest
+        self.clean = 0
+
+    def remember_in(self, folder: Path | None) -> None:
+        self.path = folder / f'rhythm-{self.name}.json' if folder else None
+        self.gap, self.clean = self.shortest, 0
+        if self.path is None:
+            return
+        try:
+            data = json.loads(self.path.read_text(encoding='utf-8'))
+            if 0 <= self.clock() - float(data['at']) < 24 * 3600:
+                self.gap = min(self.longest, max(self.shortest, float(data['gap'])))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError, KeyError):
+            logging.warning('İstek aralığı okunamadı: %s', self.name)
+
+    def _set(self, gap: float) -> None:
+        self.clean = 0
+        gap = min(self.longest, max(self.shortest, gap))
+        if gap == self.gap:
+            return
+        self.gap = gap
+        if self.path is None:
+            return
+        try:
+            temp = self.path.with_suffix('.tmp')
+            temp.write_text(json.dumps({'gap': gap, 'at': self.clock()}), encoding='utf-8')
+            os.replace(temp, self.path)
+        except OSError:
+            logging.debug('İstek aralığı yazılamadı', exc_info=True)
+
+    def refused(self) -> None:
+        self._set(self.gap * 2)
+
+    def answered(self) -> None:
+        self.clean += 1
+        if self.clean >= self.CLEAN:
+            self._set(self.gap * 0.85)

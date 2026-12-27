@@ -519,7 +519,9 @@
         toggle.dataset.action = active ? 'pause' : 'resume';
         toggle.hidden = cancel.hidden = !active && !data.counts.paused;
       }
-      if (data?.waiting_for === 'bot') {
+      if (data?.waiting_for === 'limit') {
+        say('YouTube çok sık istek geldiğini söyledi; videolar sırada bekliyor, kendiliğinden sürecek.');
+      } else if (data?.waiting_for === 'bot') {
         say('YouTube “bot değilim” doğrulaması istiyor; videolar sırada bekliyor, kendiliğinden yeniden denenecek.', 'error');
       } else if (BUSY.has(job.status)) {
         say([job.title, job.count ? `${job.count} ${tab() === 'playlists' ? 'liste' : 'video'}` : '', job.message].filter(Boolean).join(' · '));

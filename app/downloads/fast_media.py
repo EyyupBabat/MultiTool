@@ -290,8 +290,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
     check_stop()
     if kind == 'audio':
         stream = streams[0]
-        wanted = media.get('audio_format') or 'auto'
-        encode = '' if wanted == 'auto' or wanted == audio_extension(stream) else wanted
+        encode = _encoding(media, stream)
         if encode:
             update(status='merging', message=f'Ses {encode.upper()} biçimine dönüştürülüyor…')
         result.path = _extract_audio(ffmpeg, files[stream.format_id], stream, work_dir, should_stop, added=added, encode=encode)
@@ -308,7 +307,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
     if audio and media.get('also_audio'):
         try:
             extra = _extract_audio(ffmpeg, files[audio.format_id], audio, work_dir, should_stop, name='ayri-ses',
-                                   added=added)
+                                   added=added, encode=_encoding(media, audio))
             result.extras.append((extra, extra.suffix))
             (work_dir / 'ffmpeg.log').unlink(missing_ok=True)
         except DownloadStopped:
@@ -564,6 +563,12 @@ def _merge(ffmpeg: str, inputs: list[Path], container: str, work_dir: Path,
             return output, note
         temporary.unlink(missing_ok=True)
     raise DownloadFailed('Görüntü ve ses birleştirilemedi (ffmpeg).', permanent=False)
+
+
+def _encoding(media: dict, stream: Stream) -> str:
+    """The audio format to convert to; '' = keep the stream as it is."""
+    wanted = media.get('audio_format') or 'auto'
+    return '' if wanted in {'auto', audio_extension(stream)} else wanted
 
 
 def _extract_audio(ffmpeg: str, source: Path, stream: Stream, work_dir: Path,

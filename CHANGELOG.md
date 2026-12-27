@@ -4,8 +4,8 @@
 
 - **Uzun listeler artık yarıda hata vermiyor.** YouTube "çok sık istek" ya da "bot değilim" dediğinde videolar hata olmuyor, sırada
   bekliyor; bekleme 1, 3, 10, 20, 30 dakika diye uzuyor ve ilk yanıtta sıfırlanıyor. Bekleme program kapansa da unutulmuyor, beklerken
-  YouTube'a tek istek gitmiyor. Altyazı ikinci kez de reddedilirse (ayar açıksa) ses indirilip bu bilgisayarda yazıya dökülüyor.
-  Kopan bağlantı yerinde yeniden deneniyor. Doğrulamayı aşan bir yöntem yoktur: yalnızca yavaşlanır ve beklenir.
+  YouTube'a tek istek gitmiyor. Altyazı üç kez üst üste reddedilirse (ayar açıksa) ses indirilip bu bilgisayarda yazıya dökülüyor.
+  Her retten sonra istekler seyrekleşiyor (1,5 sn'den 20 sn'ye), sorunsuz geçtikçe sıklaşıyor. Kopan bağlantı yerinde yeniden deneniyor. Doğrulamayı aşan bir yöntem yoktur: yalnızca yavaşlanır ve beklenir.
 - **Bağlantı sayısı kendini ayarlıyor:** hız gerçekten artıyorsa 8'den 24'e kadar çıkıyor, artmıyorsa geri iniyor. Ayarlar › İndirme.
 - **MP3 ve diğer ses biçimleri:** indirme pencerelerinde ve Ayarlar'da Özgün, MP3, M4A, Opus, FLAC, WAV. (Önceki sürüm MP3 istense de
   özgün biçimi kaydediyordu.)
