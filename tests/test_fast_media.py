@@ -158,7 +158,8 @@ class UrlTests(unittest.TestCase):
         calls = []
 
         def fake(url, page_url, headers):
-            calls.append(url)
+            if 'dQw4w9WgXcQ' in url:        # a manager of an earlier test may still be reading ahead
+                calls.append(url)
             time.sleep(0.1)
             return {'id': 'dQw4w9WgXcQ', 'title': 'T', 'formats': []}
         with patch.object(ytinfo, '_extract_now', side_effect=fake):
