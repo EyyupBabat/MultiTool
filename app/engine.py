@@ -286,6 +286,11 @@ def _download(url: str, folder: Path, options: dict, update: Callable,
         ) from exc
 
 
+# Where the sound breaks up the model can get stuck on one word ("yaratma yaratma yaratma …").
+# Five or more in a row become one; the segment is marked so that the listener checks it.
+_LOOP = re.compile(r"\b(\w+(?:\s+\w+){0,3}?)(?:[\s,.]+\1\b){4,}", re.I)
+
+
 def _segment(segment, offset: float = 0.0, number: int | None = None) -> dict:
     words = [
         {"start": round(float(word.start) + offset, 3), "end": round(float(word.end) + offset, 3),
@@ -296,9 +301,10 @@ def _segment(segment, offset: float = 0.0, number: int | None = None) -> dict:
         segment.avg_logprob < -0.8 or segment.no_speech_prob > 0.6
         or any(word["probability"] < 0.5 for word in words)
     )
+    text, loops = _LOOP.subn(r"\1 […]", segment.text.strip())
     return {"id": int(segment.id) if number is None else number, "start": round(float(segment.start) + offset, 3),
-            "end": round(float(segment.end) + offset, 3), "text": segment.text.strip(),
-            "words": words, "uncertain": bool(uncertain)}
+            "end": round(float(segment.end) + offset, 3), "text": text,
+            "words": words, "uncertain": bool(uncertain or loops)}
 
 
 # Whisper was trained on subtitled videos: over silence it writes the subtitler's signature.

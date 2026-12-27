@@ -1,6 +1,7 @@
 """Batch transcription: link lists, lecture names, duplicates, folder export, phantom lines, card wait."""
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -110,6 +111,16 @@ class PhantomTest(unittest.TestCase):
         self.assertFalse(phantom('Evet.', True))
         self.assertFalse(phantom('Çeviri: anlamı başka dile aktarmak.'))
         self.assertTrue(phantom('Çeviri: Ad Soyad', True))
+
+
+    def test_stuck_word_is_written_once_and_marked(self):
+        def segment(text):
+            return engine._segment(SimpleNamespace(id=1, start=0, end=5, text=text, words=[], avg_logprob=-0.2, no_speech_prob=0.0))
+        stuck = segment(' dayanıklı kesim ' + 'yaratma ' * 10)
+        self.assertEqual((stuck['text'], stuck['uncertain']), ('dayanıklı kesim yaratma […]', True))
+        self.assertEqual(segment('yani bu ' * 6)['text'], 'yani bu […]')
+        spoken = segment('Allah, Allah, Allah diye zikretti, çok çok güzel.')
+        self.assertEqual((spoken['text'], spoken['uncertain']), ('Allah, Allah, Allah diye zikretti, çok çok güzel.', False))
 
 
 class CardTest(unittest.TestCase):

@@ -10,6 +10,7 @@
 - **MD biçimi:** başlık ve yaklaşık dakikada bir zaman yazılı paragraflar; kaydın o yerine dönmek kolaylaşır.
 - **Adlar korunur:** senin verdiğin ad, iş sürerken sitenin "webcams" adıyla değişmez.
 - **Uydurma satırlar:** modelin sessizlikte yazdığı "Altyazı M.K." atılır; "İzlediğiniz için teşekkür ederim" yalnızca emin değilse atılır.
+- **Takılan sözcük:** aynı sözcük art arda beş kez ya da daha çok yazılırsa bire iner, yanına `[…]` konur ve "emin değil" diye işaretlenir.
 - **Ekran kartı doluysa** (oyun, başka program) en çok 10 dakika beklenir, sonra yine denenir; olmazsa işlemciyle sürer.
 - Uzantı değişmedi (3.6.1); tarayıcıyı yeniden başlatmak gerekmez.
 
