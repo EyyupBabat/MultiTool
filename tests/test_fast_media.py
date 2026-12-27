@@ -781,6 +781,7 @@ class FolderPickerCommandTests(unittest.TestCase):
         self.assertIn('Nereye kaydedilsin?', script, 'quotes are stripped from the title')
         self.assertEqual(script.count('"') % 2, 0, 'balanced quotes')
 
+    @unittest.skipIf(os.name == 'nt', 'os.name decides first')
     def test_linux_prefers_kdialog_on_kde_and_zenity_elsewhere(self):
         from app import desktop
         tools = {'kdialog': '/usr/bin/kdialog', 'zenity': '/usr/bin/zenity'}

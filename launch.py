@@ -15,6 +15,11 @@ import time
 from urllib.parse import urlencode
 from urllib.request import build_opener, ProxyHandler
 import webbrowser
+
+if sys.platform == "darwin":
+    # Programs started from Finder or by a browser do not get Homebrew's folders.
+    os.environ["PATH"] = os.pathsep.join(dict.fromkeys(
+        [*os.getenv("PATH", "").split(os.pathsep), "/opt/homebrew/bin", "/usr/local/bin"]))
 from app import VERSION
 from app.paths import data_directory
 
@@ -45,6 +50,13 @@ def own_process(pid: int) -> bool:
                         and 'uvicorn' in info['CommandLine'] and str(ROOT) in info['CommandLine'])
         except (OSError, ValueError, TypeError, KeyError):
             return False
+    if sys.platform == "darwin":
+        try:
+            command = subprocess.run(["/bin/ps", "-ww", "-o", "command=", "-p", str(int(pid))],
+                                     capture_output=True, text=True, timeout=8).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return "uvicorn app.main:app" in command and f"--app-dir {ROOT}" in command
     try:
         args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
         cwd_text = os.readlink(f"/proc/{pid}/cwd")
@@ -105,6 +117,10 @@ def find_app_browser() -> str | None:
         roots = [Path(os.getenv('PROGRAMFILES', 'C:/Program Files')), Path(os.getenv('LOCALAPPDATA', Path.home() / 'AppData/Local'))]
         names = ['BraveSoftware/Brave-Browser/Application/brave.exe', 'Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe']
         browser = next((str(root / name) for root in roots for name in names if (root / name).is_file()), None)
+    if browser is None and sys.platform == "darwin":
+        names = ["Brave Browser", "Google Chrome", "Microsoft Edge", "Chromium", "Brave Origin"]
+        browser = next((str(path) for root in (Path("/Applications"), Path.home() / "Applications") for name in names
+                        if (path := root / f"{name}.app/Contents/MacOS/{name}").is_file()), None)
     if browser is None and Path("/opt/brave-bin/brave").exists():
         browser = "/opt/brave-bin/brave"
     return browser

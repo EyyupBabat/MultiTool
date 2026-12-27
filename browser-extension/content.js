@@ -40,15 +40,15 @@
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
     .root {
-      --bg: #0f1115; --surface: #171a21; --surface-2: #1e222b; --border: #2a2f3a;
-      --text: #e8eaf0; --muted: #9aa3b2; --success: #34d399; --danger: #f87171;
-      --accent: linear-gradient(135deg, #6d5dfc, #22d3ee);
+      --bg: #0f0f12; --surface: #17171b; --surface-2: #1e1e23; --border: #27272d;
+      --text: #f1f1f3; --muted: #a3a3ad; --success: #3fd985; --danger: #f87171;
+      --accent: #14b85f;
       font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Noto Sans", sans-serif;
       color: var(--text);
     }
     .pill {
       position: fixed; pointer-events: auto; display: inline-flex; align-items: stretch;
-      height: 28px; border-radius: 999px; overflow: hidden; color: #fff; background: var(--accent);
+      height: 28px; border-radius: 999px; overflow: hidden; color: #04160b; background: var(--accent);
       box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.22);
       opacity: 0; visibility: hidden; transform: translateY(2px);
       transition: opacity .14s ease, transform .14s ease, visibility .14s, border-radius .14s ease;
@@ -76,7 +76,7 @@
     .pill.dragging, .pill.dragging button { cursor: grabbing; }
     .pill.dragging { opacity: 1; transition: none; box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.4); }
     .pill button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
-    button:focus-visible, select:focus-visible, .link:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, .link:focus-visible { outline: 2px solid #3fd985; outline-offset: 2px; }
     .panel {
       position: fixed; pointer-events: auto; width: 304px; max-height: calc(100vh - 16px); overflow: auto;
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px;
@@ -85,7 +85,7 @@
     }
     @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
     .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .logo { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); color: #fff;
+    .logo { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); color: #04160b;
       display: grid; place-items: center; font-size: 9.5px; font-weight: 800; line-height: 1; letter-spacing: .04em; }
     .title { font-weight: 650; flex: 1; }
     .icon-btn { all: unset; cursor: pointer; width: 26px; height: 26px; display: grid; place-items: center;
@@ -110,7 +110,7 @@
     .btn:hover { border-color: #3a4150; background: #232833; }
     .btn:active { transform: translateY(1px); }
     .btn:disabled { opacity: .55; cursor: progress; }
-    .btn.primary { background: var(--accent); border-color: transparent; color: #fff; justify-content: center; }
+    .btn.primary { background: var(--accent); border-color: transparent; color: #04160b; justify-content: center; }
     .btn.primary:hover { filter: brightness(1.08); }
     .btn .hint { margin-left: auto; color: var(--muted); font-weight: 500; font-size: 12px; }
     .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-bottom: 10px;
@@ -127,12 +127,12 @@
     .status:empty { display: none; }
     .status.ok { color: var(--success); }
     .status.error { color: var(--danger); }
-    .link { all: unset; cursor: pointer; color: #22d3ee; font-weight: 600; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; }
+    .link { all: unset; cursor: pointer; color: #3fd985; font-weight: 600; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; }
     .note { display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin: 0 0 10px; border-radius: 9px;
       background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; }
     .note small { color: var(--muted); font-weight: 500; margin-left: auto; white-space: nowrap; }
     .spinner { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px;
-      border: 2px solid rgba(154,163,178,.35); border-top-color: #22d3ee; border-radius: 50%;
+      border: 2px solid rgba(154,163,178,.35); border-top-color: #3fd985; border-radius: 50%;
       animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     [hidden] { display: none !important; }

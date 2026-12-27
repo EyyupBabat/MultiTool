@@ -12,6 +12,7 @@ export const MENU_IDS = Object.freeze({
   downloadPage: 'mt-download-page',
   transcribePage: 'mt-transcribe-page',
   grabLinks: 'mt-grab-links',
+  image: 'mt-image',
 });
 
 const HTTP_PAGES = ['http://*/*', 'https://*/*'];
@@ -47,6 +48,12 @@ export const MENU_ITEMS = Object.freeze([
     contexts: ['page'],
     documentUrlPatterns: HTTP_PAGES,
   },
+  {
+    id: MENU_IDS.image,
+    title: 'MultiTool ile görseli indir',
+    contexts: ['image'],
+    documentUrlPatterns: HTTP_PAGES,
+  },
 ]);
 
 /** (Re)creates all menu items; call from runtime.onInstalled. */
@@ -57,7 +64,7 @@ export async function createMenus(chrome) {
   }
 }
 
-/** "download" | "transcribe" | "grab" | null for a menu item id. */
+/** "download" | "transcribe" | "grab" | "image" | null for a menu item id. */
 export function menuAction(menuItemId) {
   switch (menuItemId) {
     case MENU_IDS.download:
@@ -68,6 +75,8 @@ export function menuAction(menuItemId) {
       return 'transcribe';
     case MENU_IDS.grabLinks:
       return 'grab';
+    case MENU_IDS.image:
+      return 'image';
     default:
       return null;
   }

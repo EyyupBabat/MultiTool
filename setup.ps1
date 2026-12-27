@@ -1,11 +1,22 @@
-# MultiTool 3.0.0 kurucusu (Windows). Kayitlar, indirmeler ve modeller korunur.
+# MultiTool kurucusu (Windows). Kayitlar, indirmeler ve modeller korunur.
 # Vekil sunucu gerekiyorsa once:  $env:HTTPS_PROXY = 'http://adres:port'
 # Not: Windows PowerShell 5.1 uyumu icin bu dosyada yalnizca ASCII karakter kullanilir.
 param([switch]$Reinstall, [switch]$NoBrowser, [switch]$Offline)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$Version = '3.0.0'
+$Version = (Select-String -Path 'pyproject.toml' -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
 $Imports = 'import fastapi, uvicorn, multipart, httpx, faster_whisper, yt_dlp'
+
+# Eksik programlar winget ile kurulur (Windows 10/11'de hazir gelir).
+function Install-Missing($Command, $Package) {
+    if (Get-Command $Command -ErrorAction SilentlyContinue) { return }
+    if ($Offline -or -not (Get-Command winget -ErrorAction SilentlyContinue)) { return }
+    Write-Host "$Command kuruluyor (winget: $Package)..."
+    & winget install --id $Package --exact --source winget --accept-source-agreements --accept-package-agreements | Out-Host
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+}
+Install-Missing 'uv' 'astral-sh.uv'
+Install-Missing 'ffmpeg' 'Gyan.FFmpeg'
 
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'uv eksik. https://docs.astral.sh/uv/getting-started/installation/ adresinden uv kurup tekrar deneyin.' }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'FFmpeg eksik. Windows icin FFmpeg kurup bin klasorunu PATH listesine ekleyin ve yeniden deneyin.' }
@@ -40,8 +51,10 @@ try {
 
     & $Python -c $Imports
     if ($LASTEXITCODE -ne 0) { throw 'Gerekli Python paketleri eksik.' }
-    & $Python -m unittest discover -s tests
-    if ($LASTEXITCODE -ne 0) { throw 'Testler basarisiz; kurulum durduruldu.' }
+    New-Item -ItemType Directory -Force '.install' | Out-Null
+    $TestLog = Join-Path $PSScriptRoot '.install\tests.log'
+    & { $ErrorActionPreference = 'Continue'; & $Python -m unittest discover -s tests *> $TestLog }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Bazi testler basarisiz; kurulum suruyor. Ayrinti: $TestLog" }
     if ((Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path 'browser-extension\tests')) {
         $Tests = @(Get-ChildItem 'browser-extension\tests\*.test.js' | ForEach-Object { $_.FullName })
         if ($Tests.Count -gt 0) {

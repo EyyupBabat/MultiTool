@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 TOP_LEVEL_FILES = [
     'README.md', 'CHANGELOG.md', 'VERIFICATION.md', 'pyproject.toml', 'uv.lock', '.gitignore',
-    'setup.sh', 'install.sh', 'start.sh', 'update.sh', 'setup.ps1', 'setup.cmd', 'start.cmd',
+    'setup.sh', 'setup.command', 'install.sh', 'install-macos.sh', 'start.sh', 'update.sh', 'setup.ps1', 'setup.cmd', 'start.cmd',
     'launch.py', 'native_host.py',
 ]
 DIRECTORIES = ['app', 'static', 'assets', 'docs', 'tests', 'browser-extension', 'tools']

@@ -385,3 +385,13 @@ Tamamlanınca `notify_on_complete` → `notify-send` (Linux) bildirimi.
 - Modüller: `app/lectures.py` (bağlantılar, aynı kayıt anahtarı, `metadata.xml`), `app/transcript_export.py` (biçimler, klasöre yazma),
   `memory.wait_for_card` (ekran kartı bekleme), `engine.is_phantom` (uydurma satırlar).
 - `GET /api/extension/info` sürümü uzantının `manifest.json` dosyasından okur; uygulama sürümünden bağımsızdır.
+
+# v3.8.0 — sözleşme eki
+
+- `downloads/cooldown.py`: paylaşılan bekleme (`captions`, `bot`, `pages`), `<veri>/cooldown-<ad>.json`. `left() > 0` iken o yola istek gitmez.
+- `SourceBusy(lane, track)` hata değildir: kayıt `queued` kalır, `waiting_for` = `bot` | `limit`. `GET /api/youtube` ek: `reason`.
+- Altyazı: tek sıra, istekler arası 1,5 sn; kopmada yerinde 2 yeniden deneme; ikinci redden sonra `whisper_fallback` devreye girer.
+- `segmented._Growth`: 1 sn ısınma + 1,5 sn ölçüm; adım +4 ya da yarısı kadar; adım, getirebileceğinin %40'ını getirmezse geri alınır.
+  Ayar `download.auto_connections`; kayıt alanı `auto_connections`. En çok 24 bağlantı. Hız sınırı varken ölçüm yapılmaz.
+- Platform: `paths`, `sources`, `network.mac_*`, `memory`, `clipboard`, `desktop.notification_command`, `tools/install_native_host.py`, `launch.py`.
+- `.github/workflows/test.yml`: Ubuntu, Windows, macOS.

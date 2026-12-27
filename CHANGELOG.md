@@ -1,5 +1,18 @@
 # Değişiklikler
 
+## MultiTool 3.8.0 — 28 Aralık 2026
+
+- **Uzun listeler artık yarıda hata vermiyor.** YouTube "çok sık istek" ya da "bot değilim" dediğinde videolar hata olmuyor, sırada
+  bekliyor; bekleme 1, 3, 10, 20, 30 dakika diye uzuyor ve ilk yanıtta sıfırlanıyor. Bekleme program kapansa da unutulmuyor, beklerken
+  YouTube'a tek istek gitmiyor. Altyazı ikinci kez de reddedilirse (ayar açıksa) ses indirilip bu bilgisayarda yazıya dökülüyor.
+  Kopan bağlantı yerinde yeniden deneniyor. Doğrulamayı aşan bir yöntem yoktur: yalnızca yavaşlanır ve beklenir.
+- **Bağlantı sayısı kendini ayarlıyor:** hız gerçekten artıyorsa 8'den 24'e kadar çıkıyor, artmıyorsa geri iniyor. Ayarlar › İndirme.
+- **Fotoğraf:** herhangi bir görsele sağ tık › "MultiTool ile görseli indir".
+- **Yeni görünüm:** koyu zemin, tek yeşil vurgu, daha büyük düğmeler; satırda sürerken ilerleme, durunca nedeni. Transkript adları iki satır.
+- **macOS ve Windows:** veri klasörleri, sistem vekil sunucusu, pano, bildirim, bellek denetimi, tarayıcı köprüsü ve oturumları.
+  macOS için `setup.command`; Windows'ta eksik uv ve FFmpeg winget ile kurulur. Diğer Linux dağıtımlarına kurulum ipuçları.
+- yt-dlp 2026.12.12. Uzantı 3.8.0: tarayıcıyı bir kez yeniden başlat.
+
 ## MultiTool 3.7.0 — 28 Aralık 2026
 
 - **Toplu transkript:** Yeni › Toplu. Bağlantıları alt alta yapıştır ya da `.md` / `.txt` listesini aç. Her kaydın adı, tarihi ve süresi

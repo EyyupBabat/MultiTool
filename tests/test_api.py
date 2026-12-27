@@ -79,7 +79,7 @@ class SecurityTests(IsolatedApp):
         import tomllib
         health = (await self.client.get('/api/health')).json()
         self.assertEqual(health['app'], 'multitool')
-        self.assertEqual(health['version'], '3.7.0')
+        self.assertEqual(health['version'], '3.8.0')
         self.assertEqual(health['version'], VERSION)
         self.assertEqual(main.app.version, VERSION)
         self.assertEqual(tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['version'], VERSION)
@@ -140,7 +140,7 @@ class SettingsTests(IsolatedApp):
         settings = (await self.client.get('/api/settings')).json()
         self.assertEqual(settings['transcribe'], {'model': 'small', 'language': 'tr',
                                                   'transcription_profile': 'lecture', 'hotwords': ''})
-        self.assertEqual(settings['download'], {'connections': 8, 'max_concurrent': 3, 'media_kind': 'video',
+        self.assertEqual(settings['download'], {'connections': 8, 'auto_connections': True, 'max_concurrent': 3, 'media_kind': 'video',
                                                 'audio_format': 'auto', 'video_format': 'mp4', 'video_height': 0,
                                                 'speed_limit_kbps': 0, 'sort_into_folders': False, 'folder': '',
                                                 'notify_on_complete': True, 'scan_with_clamav': False,

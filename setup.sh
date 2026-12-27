@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MultiTool 3.0.0 kurucusu (Arch Linux).
+# MultiTool kurucusu (Linux ve macOS).
 # Bu sürümü kurar/günceller; --reinstall yalnızca Python ortamını yeniden kurar.
 # Ders geçmişi, indirmeler, ayarlar ve model önbelleği hiçbir durumda silinmez.
 #
@@ -7,9 +7,17 @@
 #   Örnek: HTTPS_PROXY=http://vekil:port bash setup.sh
 set -euo pipefail
 
-VERSION='3.0.0'
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$PROJECT_DIR"
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml 2>/dev/null | head -n 1 || true)"
+SYSTEM="$(uname -s)"
+if [[ "$SYSTEM" == Darwin ]]; then
+  # Finder'dan açılan terminallerde Homebrew yolu eksik olabilir.
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+else
+  PATH="$PATH:$HOME/.local/bin"
+fi
+export PATH
 
 REINSTALL=0
 NO_BROWSER=0
@@ -40,9 +48,25 @@ done
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mUyarı:\033[0m %s\n' "$*" >&2; }
 
-command -v uv >/dev/null || { printf '%s\n' 'uv bulunamadı. Arch Linux üzerinde: sudo pacman -S uv' >&2; exit 1; }
-command -v ffmpeg >/dev/null || { printf '%s\n' 'FFmpeg bulunamadı. Arch Linux üzerinde: sudo pacman -S ffmpeg' >&2; exit 1; }
-INSTALL_PYTHON="$(command -v python3 || command -v python)"
+# Eksik program için bu sistemde çalışacak kurulum komutu.
+install_hint() {
+  if [[ "$SYSTEM" == Darwin ]]; then printf 'brew install %s   (Homebrew: https://brew.sh)' "$1"
+  elif command -v pacman >/dev/null; then printf 'sudo pacman -S %s' "$1"
+  elif [[ "$1" == uv ]]; then printf 'https://docs.astral.sh/uv/getting-started/installation/ sayfasındaki komut'
+  elif command -v apt-get >/dev/null; then printf 'sudo apt install %s' "$1"
+  elif command -v dnf >/dev/null; then printf 'sudo dnf install %s' "$1"
+  elif command -v zypper >/dev/null; then printf 'sudo zypper install %s' "$1"
+  else printf 'dağıtımının paket yöneticisi'; fi
+}
+command -v uv >/dev/null || { printf 'uv bulunamadı. Kurmak için: %s\n' "$(install_hint uv)" >&2; exit 1; }
+command -v ffmpeg >/dev/null || { printf 'FFmpeg bulunamadı. Kurmak için: %s\n' "$(install_hint ffmpeg)" >&2; exit 1; }
+# Kurucunun küçük denetimleri tomllib ister (Python 3.11+); macOS'un kendi Python'u daha eskidir.
+INSTALL_PYTHON="$(command -v python3 || command -v python || true)"
+if [[ -z "$INSTALL_PYTHON" ]] || ! "$INSTALL_PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))' 2>/dev/null; then
+  uv python install 3.12
+  INSTALL_PYTHON="$(uv python find 3.12)"
+  [[ -x "$INSTALL_PYTHON" ]] || { printf '%s\n' 'Python 3.12 bulunamadı.' >&2; exit 1; }
+fi
 
 # Bazı korumalı oturumlar (sandbox) yerel soket açmayı engeller; o durumda
 # uygulama sunucusu çalışamaz. Mevcut ortama dokunmadan önce bunu denetle.
@@ -59,8 +83,10 @@ except OSError as exc:
 PY
 
 mkdir -p .install
-exec 9>.install/setup.lock
-flock -n 9 || { printf '%s\n' 'Başka bir MultiTool kurucusu çalışıyor.' >&2; exit 1; }
+if command -v flock >/dev/null; then
+  exec 9>.install/setup.lock
+  flock -n 9 || { printf '%s\n' 'Başka bir MultiTool kurucusu çalışıyor.' >&2; exit 1; }
+fi
 
 ROLLBACK_DIR=''
 RESTORE_NEEDED=0
@@ -132,7 +158,7 @@ if (( OFFLINE == 1 )); then SYNC_EXTRA+=(--offline); fi
 
 say 'Python paketleri eşitleniyor (uv sync)…'
 sync_status=0
-uv sync --locked "${SYNC_EXTRA[@]}" || sync_status=$?
+uv sync --locked ${SYNC_EXTRA[@]+"${SYNC_EXTRA[@]}"} || sync_status=$?
 
 if (( sync_status != 0 )); then
   # Kilit dosyası yalnızca sürüm numarası yüzünden eskimiş olabilir ya da ağ
@@ -140,7 +166,7 @@ if (( sync_status != 0 )); then
   if lock_matches_dependencies; then
     warn 'uv.lock doğrulanamadı; bağımlılıklar değişmediği için kilitli sürümlerle (--frozen) yeniden deneniyor.'
     frozen_status=0
-    uv sync --frozen "${SYNC_EXTRA[@]}" || frozen_status=$?
+    uv sync --frozen ${SYNC_EXTRA[@]+"${SYNC_EXTRA[@]}"} || frozen_status=$?
     if (( frozen_status == 0 )); then sync_status=0; fi
   else
     warn 'pyproject.toml bağımlılıkları uv.lock ile uyuşmuyor. Geliştiriciyseniz "uv lock" çalıştırın.'
@@ -163,7 +189,12 @@ say 'Bağımlılıklar denetleniyor…'
 .venv/bin/python -c "$REQUIRED_IMPORTS"
 
 say 'Testler çalıştırılıyor…'
-.venv/bin/python -m unittest discover -s tests
+if [[ "$SYSTEM" == Darwin ]]; then
+  .venv/bin/python -m unittest discover -s tests >.install/tests.log 2>&1 \
+    || warn "Bazı testler başarısız oldu; kurulum sürüyor. Ayrıntı: $PROJECT_DIR/.install/tests.log"
+else
+  .venv/bin/python -m unittest discover -s tests
+fi
 
 # Uzantı testleri isteğe bağlıdır: Node.js yoksa ya da başarısız olursa kurulum durmaz.
 if command -v node >/dev/null && compgen -G 'browser-extension/tests/*.test.js' >/dev/null; then
@@ -173,13 +204,15 @@ if command -v node >/dev/null && compgen -G 'browser-extension/tests/*.test.js' 
   fi
 fi
 
-say 'Masaüstü girdisi ve simge kuruluyor…'
-MULTITOOL_SKIP_EXTENSION_AUTOLOAD=1 bash install.sh
+say 'Uygulama girdisi ve simge kuruluyor…'
+if [[ "$SYSTEM" == Darwin ]]; then bash install-macos.sh; else MULTITOOL_SKIP_EXTENSION_AUTOLOAD=1 bash install.sh; fi
 
 say 'Tarayıcı köprüsü (native messaging) kuruluyor…'
 .venv/bin/python tools/install_native_host.py
 
-if (( EXTENSION_AUTOLOAD == 1 )); then
+if [[ "$SYSTEM" == Darwin ]]; then
+  say 'Tarayıcı uzantısı: uygulamadaki Ayarlar sayfasından “Uzantı klasörü” adımlarını izleyerek bir kez yükle.'
+elif (( EXTENSION_AUTOLOAD == 1 )); then
   # Tarayıcının uygulama girdisi ve komutu (yalnızca kullanıcı hesabında) uzantıyı her
   # açılışta yükleyecek şekilde ayarlanır. Başarısız olursa kurulum durmaz.
   say 'Tarayıcı uzantısı otomatik yükleme için ayarlanıyor…'

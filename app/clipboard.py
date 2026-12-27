@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from typing import Callable
 from urllib.parse import unquote, urlsplit
@@ -131,6 +132,8 @@ def system_reader() -> Reader | None:
     """The clipboard reader for this desktop, or ``None`` when no tool is available."""
     if os.name == 'nt':
         return _windows_reader
+    if sys.platform == 'darwin':
+        return lambda: _run(['/usr/bin/pbpaste'])
     if os.getenv('WAYLAND_DISPLAY') and shutil.which('wl-paste'):
         tool = shutil.which('wl-paste')
         return lambda: _run([tool, '-n', '--type', 'text'])

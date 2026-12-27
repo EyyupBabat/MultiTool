@@ -14,6 +14,7 @@ Tests replace :data:`window_opener` / :data:`power_executor` (see :func:`set_win
 """
 from __future__ import annotations
 
+import base64
 import importlib.util
 import logging
 import os
@@ -43,6 +44,14 @@ WINDOWS_BROWSERS = {
     'chromium': ['Chromium/Application/chrome.exe'],
     'chrome': ['Google/Chrome/Application/chrome.exe'],
     'edge': ['Microsoft/Edge/Application/msedge.exe'],
+}
+
+MAC_BROWSERS = {
+    'brave-origin': ['Brave Origin.app/Contents/MacOS/Brave Origin'],
+    'brave': ['Brave Browser.app/Contents/MacOS/Brave Browser'],
+    'chromium': ['Chromium.app/Contents/MacOS/Chromium'],
+    'chrome': ['Google Chrome.app/Contents/MacOS/Google Chrome'],
+    'edge': ['Microsoft Edge.app/Contents/MacOS/Microsoft Edge'],
 }
 
 _launcher: ModuleType | None = None
@@ -134,10 +143,36 @@ def open_group_window(group: str | None = None, collection: str | None = None) -
         return False
 
 
+def notification_command(title: str, body: str) -> list[str] | None:
+    """macOS / Windows notification. The texts travel as arguments, never as script source."""
+    if sys.platform == 'darwin':
+        return ['/usr/bin/osascript', '-e', 'on run argv', '-e',
+                'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', title, body[:300]]
+    if os.name == 'nt':
+        def encoded(text: str) -> str:
+            return base64.b64encode(text.encode('utf-8')).decode('ascii')
+        script = (
+            'Add-Type -AssemblyName System.Windows.Forms;Add-Type -AssemblyName System.Drawing;'
+            '$u=[Text.Encoding]::UTF8;$n=New-Object System.Windows.Forms.NotifyIcon;'
+            '$n.Icon=[System.Drawing.SystemIcons]::Information;$n.Visible=$true;'
+            f'$n.ShowBalloonTip(6000,$u.GetString([Convert]::FromBase64String("{encoded(title)}")),'
+            f'$u.GetString([Convert]::FromBase64String("{encoded(body[:300] or " ")}")),"Info");'
+            'Start-Sleep 7;$n.Dispose()')
+        return ['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', script]
+    return None
+
+
 def notify(title: str, body: str = '') -> bool:
     """Desktop notification (``notify-send`` on Linux); False when unavailable/disabled."""
-    if windows_disabled() or os.name == 'nt':
+    if windows_disabled():
         return False
+    command = notification_command(title, body)
+    if command:
+        try:
+            _detached_popen(command)
+            return True
+        except OSError:
+            return False
     tool = shutil.which('notify-send')
     if not tool:
         return False
@@ -177,6 +212,8 @@ def power_command(action: str) -> list[str]:
     """Command for ``sleep`` / ``shutdown`` on this platform."""
     if os.name == 'nt':
         return ['shutdown', '/h'] if action == 'sleep' else ['shutdown', '/s', '/t', '0']
+    if sys.platform == 'darwin':
+        return ['/usr/bin/osascript', '-e', f'tell application "System Events" to {"sleep" if action == "sleep" else "shut down"}']
     return ['systemctl', 'suspend' if action == 'sleep' else 'poweroff']
 
 
@@ -267,6 +304,11 @@ def find_browser(preferred: str | None = None) -> tuple[str, str, str] | None:
                      Path(os.getenv('LOCALAPPDATA', Path.home() / 'AppData/Local'))]
             for root in roots:
                 for relative in WINDOWS_BROWSERS.get(name, []):
+                    if (root / relative).is_file():
+                        return name, str(root / relative), scheme
+        elif sys.platform == 'darwin':
+            for root in (Path('/Applications'), Path.home() / 'Applications'):
+                for relative in MAC_BROWSERS.get(name, []):
                     if (root / relative).is_file():
                         return name, str(root / relative), scheme
         elif name == 'brave' and Path('/opt/brave-bin/brave').exists():

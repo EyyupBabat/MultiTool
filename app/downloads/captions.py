@@ -25,6 +25,7 @@ PREFERRED = ('tr', 'en')
 FORMAT_ORDER = ('json3', 'vtt', 'srv3', 'srv1', 'ttml')
 MAX_TRACK_BYTES = 20 * 1024 * 1024
 TRACK_LIFE = 3 * 3600.0    # signed caption addresses live longer than this
+DROP_RETRIES = (1.0, 4.0)      # seconds before asking again after a dropped connection
 SPACING = 1.5              # the caption server answers 429 to bursts: one at a time, spaced out
 # After a 429 nobody asks for this long; it grows while the refusals go on (see cooldown.py).
 cooldown = Cooldown('captions', (60.0, 180.0, 600.0, 1200.0, 1800.0))
@@ -119,7 +120,7 @@ def fetch(track: Track, timeout: float = 20.0) -> str:
             raise CaptionsLimited(track=track)
         time.sleep(max(0.0, _next_at - time.monotonic()))
         try:
-            text = _fetch(track, timeout)
+            text = _fetch_patiently(track, timeout)
         except CaptionsLimited:
             cooldown.refused()
             raise CaptionsLimited(track=track) from None
@@ -127,6 +128,18 @@ def fetch(track: Track, timeout: float = 20.0) -> str:
             _next_at = time.monotonic() + SPACING
         cooldown.answered()
         return text
+
+
+def _fetch_patiently(track: Track, timeout: float) -> str:
+    """A connection that breaks once is nothing to report; only a line that stays down is."""
+    for pause in DROP_RETRIES:
+        try:
+            return _fetch(track, timeout)
+        except DownloadFailed as exc:
+            if not exc.network:
+                raise
+            time.sleep(pause)
+    return _fetch(track, timeout)
 
 
 def _fetch(track: Track, timeout: float) -> str:

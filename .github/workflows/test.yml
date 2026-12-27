@@ -1,0 +1,39 @@
+name: Testler
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      MULTITOOL_NO_WINDOWS: '1'
+      MULTITOOL_NO_CLIPBOARD: '1'
+      MULTITOOL_NO_POWER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: FFmpeg
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            macOS) brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+          esac
+      - run: uv sync --locked
+      - run: uv run --no-sync python -m unittest discover -s tests -v
+      - name: Uzantı ve arayüz testleri
+        shell: bash
+        run: node --test browser-extension/tests/*.test.js && node tests/test_ui_transfer.cjs
+      - name: Sunucu açılıp kapanıyor mu
+        shell: bash
+        run: uv run --no-sync python launch.py --no-browser && uv run --no-sync python launch.py --stop

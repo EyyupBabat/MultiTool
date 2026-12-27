@@ -77,7 +77,7 @@ from . import captions, estimate, fast_media, ytinfo
 from .archive import Archive
 from .pace import Pace
 from .media_task import detect_direct, run_media_download
-from .segmented import (MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, HTTPStatusFailure, RateLimiter,
+from .segmented import (GROW_STEP, MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, HTTPStatusFailure, RateLimiter,
                         SegmentedDownloader, SourceBusy, build_headers, make_client, probe_url, rebind_state)
 from .stats import StatsStore
 
@@ -1336,7 +1336,8 @@ class DownloadManager:
         directory = self.directory(id)
         host = (urlsplit(record['url']).hostname or '').lower()
         most = MOST_CONNECTIONS if record.get('auto_connections') else 0
-        start = min(MOST_CONNECTIONS, max(record['connections'], self.fastest.get(host, 0))) if most else record['connections']
+        # One step below what was fastest last time, so that step is proven again.
+        start = min(MOST_CONNECTIONS, max(record['connections'], self.fastest.get(host, 0) - GROW_STEP)) if most else record['connections']
         engine = SegmentedDownloader(
             record['url'], directory / 'download.mtpart', directory / 'download.mtstate', headers=headers,
             connections=start, max_connections=most, limiter=self.limiter, limit=self._limit_for(id),

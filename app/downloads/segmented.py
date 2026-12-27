@@ -61,10 +61,11 @@ DEFAULT_USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML
 STALL_TIMEOUT = 600.0   # fail after this long without any progress while the network is down
 MAX_BACKOFF = 30.0
 # Adaptive connections: more are opened only while they really make the download faster.
-GROW_EVERY = 2.5        # seconds one number of connections is measured
+GROW_EVERY = 1.5        # seconds one number of connections is measured
 GROW_STEP = 4
-GROW_GAIN = 1.12        # a step must bring at least this much, or it is taken back
-GROW_LEFT = 12.0        # no more trying when the rest takes less than this many seconds
+GROW_WARMUP = 1.0       # new connections need this long to reach their speed; not measured
+GROW_SHARE = 0.4        # a step must bring this share of what it could bring at most, or it is taken back
+GROW_LEFT = 6.0        # no more trying when the rest takes less than this many seconds
 LINK_EXPIRED = 'İndirme bağlantısının süresi doldu. Sayfadan indirmeyi yeniden başlat; inen kısım korunur.'
 WAITING_NETWORK = ('Bağlantı kesildi ({route}); ağ yolu yeniden denetleniyor. Bağlantı gelince kendiliğinden '
                    'devam eder; inen kısım korunuyor.')
@@ -1117,22 +1118,25 @@ class _Growth:
         self.count = self.best = count
         self.most = most
         self.speed = 0.0            # with ``best`` connections
-        self.since: float | None = None
+        self.since: float | None = None    # start of the measurement (None = right away)
         self.bytes = 0
+        self.step = 0               # connections added last
         self.settled = False
 
     def decide(self, now: float, downloaded: int, left: int, blocked: bool = False) -> int:
         """Connections to add (positive) or give up (negative) right now."""
         if self.settled:
             return 0
-        if self.since is None or blocked:       # a speed limit or a broken line says nothing
-            self.since, self.bytes = now, downloaded
+        if self.since is None or blocked or now < self.since:   # a speed limit or a broken line says nothing
+            if self.since is None or blocked:
+                self.since = now + GROW_WARMUP
+            self.bytes = downloaded
             return 0
         if now - self.since < GROW_EVERY:
             return 0
         speed = (downloaded - self.bytes) / (now - self.since)
-        self.since, self.bytes = now, downloaded
-        if self.speed and speed < self.speed * GROW_GAIN:
+        self.since, self.bytes = now + GROW_WARMUP, downloaded
+        if self.speed and speed < self.speed * (1 + GROW_SHARE * self.step / self.best):
             self.settled = True
             change = self.best - self.count
             self.count = self.best
@@ -1141,9 +1145,9 @@ class _Growth:
         if self.count >= self.most or speed <= 0 or left / speed < GROW_LEFT:
             self.settled = self.count >= self.most
             return 0
-        step = min(GROW_STEP, self.most - self.count)
-        self.count += step
-        return step
+        self.step = min(max(GROW_STEP, self.count // 2), self.most - self.count)
+        self.count += self.step
+        return self.step
 
 
 def coalesce(segments: list[Segment]) -> list[Segment]:

@@ -87,7 +87,7 @@ python.chmod(0o755)
         result = self.run_setup('--reinstall', PREFLIGHT_RESULT='1')
         self.assertEqual(result.returncode, 1)
         self.assertTrue((self.old_runtime / 'old-marker').exists())
-        self.assertNotIn('uv:', self.trace.read_text())
+        self.assertNotIn('uv:sync', self.trace.read_text())
         self.assertFalse(list(self.project.glob('.venv.rollback.*')))
         self.assert_data_preserved()
 

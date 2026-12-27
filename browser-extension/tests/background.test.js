@@ -249,6 +249,19 @@ test('menu "MultiTool ile indir" on a link creates an extension download + notif
   assert.match(chrome.callsOf('notifications.create')[0].args[1].message, /MultiTool'a eklendi/);
 });
 
+test('menu on a picture downloads the picture itself, with referer and cookies, not the link around it', async () => {
+  const {chrome, fetchImpl, bg} = setup();
+  const info = {menuItemId: MENU_IDS.image, srcUrl: 'https://img.example.com/foto?id=7', linkUrl: 'https://example.com/urun', pageUrl: TAB.url};
+  await bg.onMenuClicked(info, TAB);
+  const [post] = fetchImpl.of('POST', '/api/downloads');
+  assert.equal(post.body.url, 'https://img.example.com/foto?id=7');
+  assert.equal(post.body.mode, 'file');
+  assert.equal(post.body.headers.referer, TAB.url);
+  await bg.onMenuClicked({...info, srcUrl: 'data:image/png;base64,AAAA'}, TAB);
+  assert.equal(fetchImpl.of('POST', '/api/downloads').length, 1);
+  assert.match(chrome.callsOf('notifications.create').at(-1).args[1].message, /adres bulunamadı/);
+});
+
 test('menu transcribe on a YouTube page sends the page URL', async () => {
   const {fetchImpl, bg} = setup();
   const tab = {id: 9, url: 'https://www.youtube.com/watch?v=abc', title: 'Video'};
@@ -399,6 +412,7 @@ test('menu registration: removeAll first, every item (grabber included) maps to 
     [MENU_IDS.downloadPage]: 'download',
     [MENU_IDS.transcribePage]: 'transcribe',
     [MENU_IDS.grabLinks]: 'grab',
+    [MENU_IDS.image]: 'image',
   });
   assert.equal(await setup().bg.onMenuClicked({menuItemId: 'unknown'}, TAB), null);
 });

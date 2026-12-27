@@ -110,7 +110,7 @@ function setAction(button, action, record) {
 
 /** Shorten /home/<user>/… to ~/… for display. */
 function shortPath(path) {
-  return String(path).replace(/^\/home\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
+  return String(path).replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
 }
 
 function createRow(record) {
@@ -219,7 +219,7 @@ function updateRow(row, record) {
   const conns = Number(record.connections) || 0;
   const activeConns = Number(record.active_connections) || 0;
   setText(row.conn, conns > 0 && status !== 'completed'
-    ? running && activeConns ? `${activeConns}/${conns} bağlantı` : `${conns} bağlantı`
+    ? running && activeConns ? `${activeConns}/${Math.max(conns, activeConns)} bağlantı` : `${conns} bağlantı`
     : '');
   row.conn.title = record.route_label ? `Ağ yolu: ${record.route_label}` : '';
   setHidden(row.conn, !row.conn.textContent);

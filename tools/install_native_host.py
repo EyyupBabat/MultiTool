@@ -33,7 +33,11 @@ def install():
                 winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(path))
     else:
         base = Path(os.getenv('XDG_CONFIG_HOME', Path.home() / '.config'))
-        for browser in ['google-chrome', 'chromium', 'BraveSoftware/Brave-Browser', 'BraveSoftware/Brave-Origin', 'microsoft-edge', 'opera', 'vivaldi', str(data_directory() / 'browser-profile')]:
+        browsers = ['google-chrome', 'chromium', 'BraveSoftware/Brave-Browser', 'BraveSoftware/Brave-Origin', 'microsoft-edge', 'opera', 'vivaldi']
+        if sys.platform == 'darwin':
+            base = Path.home() / 'Library/Application Support'
+            browsers = ['Google/Chrome', 'Chromium', 'BraveSoftware/Brave-Browser', 'BraveSoftware/Brave-Origin', 'Microsoft Edge', 'com.operasoftware.Opera', 'Vivaldi']
+        for browser in [*browsers, str(data_directory() / 'browser-profile')]:
             folder = base / browser / 'NativeMessagingHosts'
             folder.mkdir(parents=True, exist_ok=True)
             (folder / (HOST_NAME + '.json')).write_text(json.dumps(manifest), encoding='utf-8')

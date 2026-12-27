@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
 import time
 from typing import Callable
 
@@ -27,8 +29,37 @@ class NotEnoughMemory(MemoryError):
     """User-facing (Turkish) explanation."""
 
 
+def _windows_available() -> int | None:
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
+            (name, ctypes.c_uint64) for name in ('total', 'available', 'page_total', 'page_available',
+                                                 'virtual_total', 'virtual_available', 'extended')]
+    status = Status(length=ctypes.sizeof(Status))
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+        return None
+    return int(status.available)
+
+
+def mac_available(text: str) -> int | None:
+    """Free + inactive + purgeable + speculative pages from ``vm_stat``."""
+    size = re.search(r'page size of (\d+) bytes', text)
+    pages = {name: int(count) for name, count in re.findall(r'^Pages ([a-z ]+):\s+(\d+)\.', text, re.M)}
+    if not size or 'free' not in pages:
+        return None
+    return int(size.group(1)) * sum(pages.get(name, 0) for name in ('free', 'inactive', 'purgeable', 'speculative'))
+
+
 def available_bytes() -> int | None:
     """Memory that can be used without swapping; ``None`` where it cannot be read."""
+    try:
+        if os.name == 'nt':
+            return _windows_available()
+        if sys.platform == 'darwin':
+            return mac_available(subprocess.run(['/usr/bin/vm_stat'], capture_output=True, text=True, timeout=5).stdout)
+    except (OSError, AttributeError, subprocess.SubprocessError):
+        return None
     try:
         for line in MEMINFO.read_text().splitlines():
             if line.startswith('MemAvailable:'):

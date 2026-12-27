@@ -110,7 +110,7 @@ def guess_extension(content_type: str | None) -> str:
         return ''
     overrides = {'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'video/mp4': '.mp4', 'audio/ogg': '.ogg',
                  'video/webm': '.webm', 'audio/webm': '.weba', 'application/zip': '.zip', 'text/plain': '.txt',
-                 'image/jpeg': '.jpg', 'video/x-matroska': '.mkv', 'application/x-matroska': '.mkv'}
+                 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/avif': '.avif', 'video/x-matroska': '.mkv', 'application/x-matroska': '.mkv'}
     return overrides.get(mime) or mimetypes.guess_extension(mime) or ''
 
 

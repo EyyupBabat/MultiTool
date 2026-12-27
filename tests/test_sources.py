@@ -56,7 +56,7 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(browser_profile_roots()["brave-origin"], [str(root)])
             self.assertEqual(cookies_from_browser("brave-origin"), ("brave", str(root / "Default")))
             self.assertEqual(cookies_from_browser("chrome", "/tmp/explicit-profile"),
-                             ("chrome", "/tmp/explicit-profile"))
+                             ("chrome", str(Path("/tmp/explicit-profile"))))
             self.assertIsNone(cookies_from_browser("none"))
 
     def test_options_include_all_browser_and_action_choices(self):

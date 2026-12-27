@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MultiTool 3.0 başlatıcısı: ortam hazırsa uygulamayı açar, değilse kurucuyu
+# MultiTool başlatıcısı: ortam hazırsa uygulamayı açar, değilse kurucuyu
 # bir terminalde çalıştırır. --update / --reinstall kurucuya yönlendirilir.
 set -euo pipefail
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,14 +15,17 @@ elif [[ -x "$PYTHON" ]] && "$PYTHON" -c "$REQUIRED_IMPORTS" >/dev/null 2>&1; the
   exec "$PYTHON" "$PROJECT_DIR/launch.py" "$@"
 fi
 
-SETUP=(bash "$PROJECT_DIR/setup.sh" "${SETUP_ARGS[@]}")
+SETUP=(bash "$PROJECT_DIR/setup.sh" ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"})
 MESSAGE='MultiTool bağımlılıkları henüz kurulmamış. Kurulum için internet bağlantısı gerekir (gerekirse HTTPS_PROXY ayarlayın). Açılan terminaldeki kurulum sonucunu kontrol edin.'
 HINT="Terminalde çalıştırın: bash $PROJECT_DIR/setup.sh"
 if [[ "${1:-}" == '--no-browser' || "${1:-}" == '--stop' ]]; then
   printf '%s\n' "$MESSAGE" "$HINT" >&2
   exit 1
 fi
-if command -v konsole >/dev/null; then
+if [[ "$(uname -s)" == Darwin ]]; then
+  if [[ -t 1 ]]; then exec "${SETUP[@]}"; fi
+  exec open -a Terminal "$PROJECT_DIR/setup.command"
+elif command -v konsole >/dev/null; then
   exec konsole --hold -e "${SETUP[@]}"
 elif command -v kitty >/dev/null; then
   exec kitty --hold "${SETUP[@]}"

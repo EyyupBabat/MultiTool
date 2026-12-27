@@ -3,8 +3,8 @@
   <!-- 16 px variant: pixel-aligned 2 px strokes, three waveform bars -->
   <defs>
     <linearGradient id="mt-tile" x1="0" y1="0" x2="16" y2="16" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6d5dfc"/>
-      <stop offset="1" stop-color="#22d3ee"/>
+      <stop offset="0" stop-color="#19c468"/>
+      <stop offset="1" stop-color="#10a454"/>
     </linearGradient>
   </defs>
   <path d="M4.5 0h7C15 0 16 1 16 4.5v7c0 3.5-1 4.5-4.5 4.5h-7C1 16 0 15 0 11.5v-7C0 1 1 0 4.5 0Z" fill="url(#mt-tile)"/>

@@ -1,5 +1,6 @@
 """Portable locations; retain existing Transkript data without copying large models."""
 import os
+import sys
 from pathlib import Path
 
 
@@ -9,6 +10,8 @@ def data_directory():
         return Path(override)
     if os.name == 'nt':
         return Path(os.getenv('LOCALAPPDATA', Path.home() / 'AppData/Local')) / 'MultiTool'
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library/Application Support/MultiTool'
     base = Path(os.getenv('XDG_DATA_HOME', Path.home() / '.local/share'))
     return base / ('transkript' if (base / 'transkript').exists() else 'multitool')
 
@@ -16,6 +19,8 @@ def data_directory():
 def model_directory():
     if os.name == 'nt':
         return data_directory() / 'Cache/models'
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library/Caches/MultiTool/models'
     old = Path.home() / '.cache/transkript/models'
     return old if old.exists() else Path(os.getenv('XDG_CACHE_HOME', Path.home() / '.cache')) / 'multitool/models'
 
@@ -32,7 +37,7 @@ def downloads_directory():
                 return Path(os.path.expandvars(location))
         except (OSError, ImportError):
             pass
-    if os.name != 'nt':
+    if os.name != 'nt' and sys.platform != 'darwin':
         config = Path.home() / '.config/user-dirs.dirs'
         if config.exists():
             for line in config.read_text().splitlines():

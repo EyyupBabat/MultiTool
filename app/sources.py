@@ -89,6 +89,15 @@ def browser_profile_roots() -> dict[str, list[str]]:
             'edge': [local / 'Microsoft/Edge/User Data'], 'opera': [roaming / 'Opera Software/Opera Stable'],
             'vivaldi': [local / 'Vivaldi/User Data'], 'firefox': [roaming / 'Mozilla/Firefox/Profiles'],
         }
+    if sys.platform == 'darwin':
+        support = Path.home() / 'Library/Application Support'
+        paths = {
+            'brave-origin': [support / 'BraveSoftware/Brave-Origin'],
+            'brave': [support / 'BraveSoftware/Brave-Browser'],
+            'chrome': [support / 'Google/Chrome'], 'chromium': [support / 'Chromium'],
+            'edge': [support / 'Microsoft Edge'], 'opera': [support / 'com.operasoftware.Opera'],
+            'vivaldi': [support / 'Vivaldi'], 'firefox': [support / 'Firefox/Profiles'],
+        }
     return {browser: [str(path) for path in roots if path.is_dir()] for browser, roots in paths.items()}
 
 

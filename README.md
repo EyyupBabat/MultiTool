@@ -39,12 +39,12 @@ Hesap, API anahtarı veya abonelik gerekmez.
 
 ## Kurulum
 
-### Arch Linux
+### Linux
 
 Gerekenler: `git`, `uv`, `ffmpeg` ve Chromium tabanlı bir tarayıcı (Chrome, Brave, Chromium, Edge).
 
 ```bash
-sudo pacman -S --needed git uv ffmpeg
+sudo pacman -S --needed git uv ffmpeg   # Arch; diğerlerinde eksik olanı kurucu söyler
 git clone https://github.com/EyyupReis/MultiTool.git
 cd MultiTool
 bash setup.sh
@@ -71,12 +71,21 @@ Paketler indirilemezse ama mevcut ortam zaten çalışıyorsa kurucu uyarı veri
 ### Windows
 
 1. Depoyu indir (**Code → Download ZIP**) ve bir klasöre çıkar.
-2. [uv](https://docs.astral.sh/uv/getting-started/installation/) ve
-   [FFmpeg](https://ffmpeg.org/download.html) kurulu ve PATH üzerinde olsun.
-3. `setup.cmd` dosyasını çalıştır. Sonraki açılışlarda masaüstündeki **MultiTool**
+2. `setup.cmd` dosyasını çalıştır. Eksikse [uv](https://docs.astral.sh/uv/getting-started/installation/) ve
+   [FFmpeg](https://ffmpeg.org/download.html) `winget` ile kurulur (winget yoksa elle kur).
+3. Sonraki açılışlarda masaüstündeki **MultiTool**
    kısayolunu veya `start.cmd` dosyasını kullan.
 
-> Windows betikleri hazırdır ancak gerçek bir Windows makinesinde denenmemiştir.
+> Program kodunun testleri Windows Python'u ile Wine altında geçti; kurucu gerçek bir Windows makinesinde denenmedi.
+
+### macOS
+
+1. [Homebrew](https://brew.sh) ile: `brew install uv ffmpeg`
+2. `setup.command` dosyasına çift tıkla (ya da `bash setup.sh`). **MultiTool**, `~/Applications` klasörüne eklenir.
+3. Uzantıyı aşağıdaki 3 adımla yükle (kendiliğinden yükleme yalnızca Linux'ta var).
+
+> Apple işlemcili Mac'ler içindir: konuşma tanımanın bir paketi (onnxruntime) Intel Mac için artık yayımlanmıyor.
+> macOS desteği gerçek bir Mac'te denenmedi.
 
 ## Tarayıcı uzantısı — 3 adım
 
@@ -97,7 +106,7 @@ Eski bir MT/Transkript uzantısı yüklüyse önce onu kaldır.
   yoksa video sayfası mı olduğunu anlar. Video sayfasında tür/biçim/kalite seçtikten sonra
   indirme başlar. *Transkriptler* sekmesinde dosya bırak veya bağlantı yapıştır.
 - **Tarayıcıda:** videonun üstündeki MT düğmesinden **İndir** veya **Yazıya dönüştür**;
-  sağ tık menüsünden **MultiTool ile indir**. Normal dosya indirmeleri otomatik olarak
+  sağ tık menüsünden **MultiTool ile indir** (fotoğrafta **görseli indir**). Normal dosya indirmeleri otomatik olarak
   MultiTool'a geçer.
 - Biten dosyalar **İndirilenler** klasörüne kaydedilir.
 
@@ -122,7 +131,7 @@ Eski bir MT/Transkript uzantısı yüklüyse önce onu kaldır.
 | Konuşma tanıma modelleri | `~/.cache/transkript/models` (varsa) veya `~/.cache/multitool/models` |
 | İndirilen dosyalar | İndirilenler klasörü (`xdg-user-dir DOWNLOAD`) |
 
-Windows'ta veriler `%LOCALAPPDATA%\MultiTool` altındadır. Konumlar `MULTITOOL_DATA_DIR`
+Windows'ta veriler `%LOCALAPPDATA%\MultiTool`, macOS'ta `~/Library/Application Support/MultiTool` altındadır. Konumlar `MULTITOOL_DATA_DIR`
 ve `MULTITOOL_DOWNLOAD_DIR` ile değiştirilebilir. Güncelleme ve temiz kurulum bu verileri
 **silmez**.
 

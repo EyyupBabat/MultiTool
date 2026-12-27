@@ -244,19 +244,30 @@ export function registerBackground(chrome, {fetchImpl, sleep, now = () => Date.n
       }
     }
     const pageUrl = httpUrl(info.frameUrl) || httpUrl(info.pageUrl) || httpUrl(tab?.url) || '';
+    // The picture itself, never the link around it and never a page to be examined.
+    if (action === 'image') return downloadFromMenu({url: httpUrl(info.srcUrl), pageUrl, mode: 'file'});
     const network = Number.isInteger(tab?.id) ? await tabs.network(tab.id, tab.url) : [];
     const dom = httpUrl(info.srcUrl) ? [{url: info.srcUrl}] : [];
     const ranked = info.linkUrl ? [] : rankCandidates({pageUrl, dom, network});
     const url = pickMenuUrl({...info, pageUrl}, ranked);
+    if (url && action === 'transcribe') {
+      try {
+        return await transcribe({url, pageUrl, title: tab?.title || ''});
+      } catch (error) {
+        await notify(error?.message || 'MultiTool isteği tamamlayamadı.');
+        return null;
+      }
+    }
+    return downloadFromMenu({url, pageUrl});
+  }
+
+  async function downloadFromMenu({url, pageUrl, mode}) {
     if (!url) {
       await notify('Bu öğe için indirilebilir bir adres bulunamadı.');
       return null;
     }
     try {
-      if (action === 'transcribe') {
-        return await transcribe({url, pageUrl, title: tab?.title || ''});
-      }
-      const record = await download({url, pageUrl});
+      const record = await download({url, pageUrl, mode});
       const name = record?.filename || urlFilename(url) || url;
       const text = record?.duplicate ? `${DUPLICATE_MESSAGE}: ${name}` : `İndirme MultiTool'a eklendi: ${name}`;
       await notify(text, {clickable: true});

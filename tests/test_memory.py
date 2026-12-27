@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import tempfile
 import types
+import sys
 import unittest
 from unittest.mock import patch
 import wave
@@ -56,7 +57,10 @@ class GuardTests(unittest.TestCase):
         with patch.object(memory, 'available_bytes', return_value=None):
             memory.wait_for_model(self.model, self.fail, sleep=self.fail)
         with patch.object(memory, 'MEMINFO', self.model / 'nothing'):
-            self.assertIsNone(memory.available_bytes())
+            if sys.platform == 'linux':
+                self.assertIsNone(memory.available_bytes())
+            else:
+                self.assertGreater(memory.available_bytes(), 0)
 
     def test_kill_by_the_system_is_explained(self):
         self.assertIn('Bellek dolduğu', memory.killed_message(-9))

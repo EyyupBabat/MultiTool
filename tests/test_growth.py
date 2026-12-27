@@ -29,6 +29,8 @@ class GrowthTests(unittest.TestCase):
 
     def test_a_full_line_goes_back_to_the_start(self):
         self.assertEqual(simulate(lambda n: 3 * MB), (8, 8))
+        noise = iter([1.0, 1.1, 0.95, 1.12, 1.05, 0.9] * 100)
+        self.assertEqual(simulate(lambda n: 3 * MB * next(noise)), (8, 8), 'a wavering line is no gain')
 
     def test_stops_where_the_gain_ends(self):
         self.assertEqual(simulate(lambda n: min(n, 13) * MB), (12, 12))
@@ -54,6 +56,7 @@ class EngineGrowthTests(unittest.TestCase):
         payload = bytes(range(256)) * (24 * 4096)               # 24 MB, about 1.6 MB/s per connection
         with FileServer(payload, chunk=16 * 1024, delay=0.01) as server, tempfile.TemporaryDirectory() as a, \
                 tempfile.TemporaryDirectory() as b, patch.object(segmented, 'GROW_EVERY', 0.3), \
+                patch.object(segmented, 'GROW_WARMUP', 0.05), \
                 patch.object(segmented, 'GROW_LEFT', 0.3):
             fixed = self.run_engine(server, a, connections=4)
             grown = self.run_engine(server, b, connections=4, max_connections=16)

@@ -5,7 +5,7 @@ import { byId, setIcon } from './dom.js';
 import { emit, state, updateSettings } from './state.js';
 
 const STORAGE_KEY = 'multitool-theme';
-const META_COLORS = { dark: '#0f1115', light: '#f5f6fa' };
+const META_COLORS = { dark: '#0f0f12', light: '#f6f6f7' };
 
 export function currentTheme() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';

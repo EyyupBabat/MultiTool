@@ -2,8 +2,8 @@
   <title>MultiTool</title>
   <defs>
     <linearGradient id="mt-tile" x1="8" y1="8" x2="248" y2="248" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6d5dfc"/>
-      <stop offset="1" stop-color="#22d3ee"/>
+      <stop offset="0" stop-color="#19c468"/>
+      <stop offset="1" stop-color="#10a454"/>
     </linearGradient>
     <linearGradient id="mt-light" x1="128" y1="8" x2="128" y2="248" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#fff" stop-opacity=".18"/>

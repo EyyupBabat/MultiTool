@@ -212,7 +212,7 @@ class ManagerTests(unittest.TestCase):
         self.settings.update({'download': {'folder': ''}})
         self.assertEqual(manager.download_folder(), self.target)
         home = SettingsStore(Path(self.temp.name) / 'other.json')
-        with patch.dict(os.environ, {'HOME': self.temp.name}):
+        with patch.dict(os.environ, {'HOME': self.temp.name, 'USERPROFILE': self.temp.name}):
             value = home.update({'download': {'folder': '~/MT'}})['download']['folder']
         self.assertEqual(value, str(Path(self.temp.name) / 'MT'))
 

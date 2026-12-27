@@ -64,14 +64,10 @@ export function createSpeedGraph(canvas, labels) {
     labels.empty.hidden = samples.length > 1;
     if (geo.points.length < 2) return;
 
-    const a = '#6d5dfc';
-    const b = '#22d3ee';
-    const line = ctx.createLinearGradient(0, 0, width, 0);
-    line.addColorStop(0, a);
-    line.addColorStop(1, b);
+    const line = '#14b85f';
     const area = ctx.createLinearGradient(0, 0, 0, height);
-    area.addColorStop(0, 'rgba(109, 93, 252, 0.38)');
-    area.addColorStop(1, 'rgba(34, 211, 238, 0.02)');
+    area.addColorStop(0, 'rgba(20, 184, 95, 0.32)');
+    area.addColorStop(1, 'rgba(20, 184, 95, 0)');
 
     const path = new Path2D();
     geo.points.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
@@ -91,7 +87,7 @@ export function createSpeedGraph(canvas, labels) {
     ctx.stroke(path);
 
     // Current-value dot.
-    ctx.fillStyle = b;
+    ctx.fillStyle = line;
     ctx.beginPath();
     ctx.arc(Math.min(last[0], width - 3), last[1], 2.75, 0, Math.PI * 2);
     ctx.fill();

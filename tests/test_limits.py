@@ -138,7 +138,7 @@ class LongListTests(unittest.TestCase):
         self.addCleanup(ytinfo.bot.remember_in, None)
         self.addCleanup(ytinfo.pages.remember_in, None)
         for target, name, value in (
-                (captions, 'SPACING', 0.005), (captions, '_next_at', 0.0), (captions.cooldown, 'steps', QUICK),
+                (captions, 'SPACING', 0.005), (captions, 'DROP_RETRIES', (0.01, 0.02)), (captions, '_next_at', 0.0), (captions.cooldown, 'steps', QUICK),
                 (ytinfo.bot, 'steps', QUICK), (ytinfo.pages, 'steps', QUICK)):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -223,8 +223,14 @@ class LongListTests(unittest.TestCase):
         self.assertEqual(len(sent), 4)
         self.assertIn('sınırladı', manager.list()[0]['message'])
 
+    def test_a_connection_that_breaks_once_is_not_reported(self):
+        self.youtube.captions = 10                          # the next one is number 11: dropped
+        address = f'http://127.0.0.1:{self.youtube.server.server_port}/c'
+        self.assertIn('merhaba', captions.fetch(captions.Track('tr', address, 'json3', True), 5.0))
+        self.assertEqual(self.youtube.dropped, 1)
+
     def test_a_broken_connection_is_a_network_failure(self):
-        with patch.object(captions, '_fetch', wraps=captions._fetch), self.assertRaises(DownloadFailed) as caught:
+        with self.assertRaises(DownloadFailed) as caught:
             captions.fetch(captions.Track('tr', 'http://127.0.0.1:9/c', 'json3', True), 1.0)
         self.assertTrue(caught.exception.network)
 

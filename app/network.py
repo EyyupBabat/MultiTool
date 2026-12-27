@@ -45,6 +45,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from typing import Callable, Iterable
@@ -433,6 +434,46 @@ def windows_candidates(values: dict | None = None,
     return _unique(Candidate(proxy, 'system', 'Windows', bypass) for proxy in proxies if proxy)
 
 
+def mac_values(text: str | None = None) -> dict[str, str]:
+    """``scutil --proxy`` as a flat dictionary (empty on other systems)."""
+    if text is None:
+        if sys.platform != 'darwin':
+            return {}
+        try:
+            text = subprocess.run(['/usr/sbin/scutil', '--proxy'], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return {}
+    values: dict[str, str] = {}
+    exceptions: list[str] = []
+    for line in text.splitlines():
+        key, separator, value = line.strip().partition(' : ')
+        if not separator:
+            continue
+        if key.isdigit():
+            exceptions.append(value.strip())
+        else:
+            values[key.strip()] = value.strip()
+    values.pop('ExceptionsList', None)
+    if exceptions:
+        values['Exceptions'] = ','.join(exceptions)
+    return values
+
+
+def mac_candidates(values: dict[str, str] | None = None,
+                   pac_fetcher: Callable[[str], str] = fetch_pac) -> list[Candidate]:
+    """Proxies of the active macOS network service (System Settings → Network → Proxies)."""
+    values = mac_values() if values is None else values
+    bypass = _split_list(values.get('Exceptions', ''))
+    proxies: list[str | None] = []
+    if values.get('ProxyAutoConfigEnable') == '1' and values.get('ProxyAutoConfigURLString'):
+        proxies.extend(parse_pac(pac_fetcher(values['ProxyAutoConfigURLString'])))
+    for name, scheme in (('HTTPS', 'http'), ('HTTP', 'http'), ('SOCKS', 'socks5h')):
+        host, port = values.get(f'{name}Proxy'), values.get(f'{name}Port', '')
+        if values.get(f'{name}Enable') == '1' and host and port.isdigit():
+            proxies.append(normalize_proxy(f'{host}:{port}', scheme))
+    return _unique(Candidate(proxy, 'system', 'macOS', bypass) for proxy in proxies if proxy)
+
+
 def env_candidates(environ: dict | None = None) -> list[Candidate]:
     environ = os.environ if environ is None else environ
     bypass = ()
@@ -473,6 +514,8 @@ def system_candidates() -> list[Candidate]:
     """Desktop proxy settings; the running desktop's own settings are read first."""
     if os.name == 'nt':
         return windows_candidates()
+    if sys.platform == 'darwin':
+        return mac_candidates()
     desktop = (os.environ.get('XDG_CURRENT_DESKTOP', '') + os.environ.get('DESKTOP_SESSION', '')).lower()
     readers = [kde_candidates, gnome_candidates]
     if desktop and 'kde' not in desktop and 'plasma' not in desktop:
@@ -553,6 +596,8 @@ def network_signature(extra_ports: Iterable[tuple[str, int]] = ()) -> tuple:
     parts.append(tuple(os.environ.get(name, '') for name in ENV_NAMES))
     if os.name == 'nt':
         parts.append(tuple(sorted((str(k), str(v)) for k, v in windows_values().items())))
+    if sys.platform == 'darwin':
+        parts.append(tuple(sorted(mac_values().items())))
     parts.append(tuple(tcp_listening(host, port, 0.2) for host, port in extra_ports))
     return tuple(parts)
 

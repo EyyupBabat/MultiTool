@@ -5,7 +5,7 @@ import { get, post, put } from '../api.js';
 import { byId, setHidden } from '../dom.js';
 
 const THEME_KEY = 'multitool-theme';
-const META_COLORS = { dark: '#0c0e14', light: '#f4f5fb' };
+const META_COLORS = { dark: '#0f0f12', light: '#f6f6f7' };
 const SCREENS = ['screen-loading', 'screen-message', 'screen-progress', 'screen-done', 'screen-add', 'screen-folder', 'screen-list', 'screen-group', 'screen-confirm'];
 
 export function showScreen(id) {
@@ -98,5 +98,5 @@ export async function pickFolder(initial = '', title = 'Nereye kaydedilsin?') {
 
 /** "/home/u/İndirilenler/x" → "~/İndirilenler/x" */
 export function shortFolder(path) {
-  return String(path || '').replace(/^\/home\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
+  return String(path || '').replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
 }
