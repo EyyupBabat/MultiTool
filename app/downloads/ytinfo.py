@@ -29,7 +29,7 @@ from .cooldown import Cooldown
 
 CACHE_TTL = 25 * 60          # signed googlevideo URLs live ~6 h; keep a safe margin
 LIST_TTL = 10 * 60
-MAX_CACHE = 64
+MAX_CACHE = 16               # one page is 1-4 MB in memory
 MAX_LIST = 10000
 MIX_LIMIT = 200              # a mix never ends: YouTube keeps adding videos to it
 YOUTUBE_HOSTS = ('youtube.com', 'youtu.be', 'youtube-nocookie.com', 'music.youtube.com')

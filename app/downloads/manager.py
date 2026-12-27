@@ -77,6 +77,7 @@ from . import captions, estimate, fast_media, ytinfo
 from .archive import Archive
 from .pace import Pace
 from .media_task import detect_direct, run_media_download
+from ..memory import give_back
 from .segmented import (GROW_STEP, MIN_SPLIT, STALL_TIMEOUT, BotBlocked, DownloadFailed, DownloadStopped, HTTPStatusFailure, RateLimiter,
                         SegmentedDownloader, SourceBusy, build_headers, make_client, probe_url, rebind_state)
 from .stats import StatsStore
@@ -1137,6 +1138,10 @@ class DownloadManager:
     def stats_summary(self) -> dict[str, Any]:
         return self.stats.summary()
 
+    def _forget_page(self, id: str) -> None:
+        """A finished video's page is not needed again (it is by far the largest thing in memory)."""
+        ytinfo.forget((self.records.get(id) or {}).get('url') or '')
+
     def _remove_partial(self, id: str) -> None:
         directory = self.directory(id)
         for name in ('download.mtpart', 'download.mtstate'):
@@ -1146,6 +1151,7 @@ class DownloadManager:
 
     # ------------------------------------------------------------------ scheduling
     def _schedule(self) -> None:
+        worked = False
         while not self._stopping.is_set():
             with self.wake:
                 limit = self.settings.section('download')['max_concurrent']
@@ -1179,6 +1185,11 @@ class DownloadManager:
                     task.thread.start()
                 self._read_next(waiting)
                 self.wake.wait(timeout=0.5)
+                worked = worked or bool(self.tasks)
+                idle = not self.tasks and not self._read_ahead_running
+            if idle and worked:
+                worked = False
+                give_back()
 
     @staticmethod
     def _is_youtube(record: dict[str, Any]) -> bool:
@@ -1486,6 +1497,7 @@ class DownloadManager:
             raise DownloadFailed('Altyazı yok ve ses transkripsiyon kuyruğuna eklenemedi.', permanent=False)
         if task.stop:
             raise DownloadStopped(task.stop)
+        self._forget_page(id)
         self._task_update(id, task, status='completed', saved_path=None, network_failure=False, speed_bps=0,
                           eta_seconds=0, active_connections=0, error=None, finished_at=now(), transcript_job=job,
                           message=('YouTube altyazıyı sınırladı' if limited else 'Altyazı yoktu') +
@@ -1598,6 +1610,7 @@ class DownloadManager:
             segments = record.get('segments') if record else []
         if segments:
             segments = [{'start': 0, 'end': max(0, size - 1), 'done': size, 'active': False, 'speed_bps': 0}]
+        self._forget_page(id)
         self._task_update(id, task, status='completed', saved_path=str(saved), filename=saved.name,
                           category=category, target_dir=str(saved.parent), network_failure=False, total_bytes=size, downloaded_bytes=size, speed_bps=0,
                           eta_seconds=0, active_connections=0, segments=segments, message=message,

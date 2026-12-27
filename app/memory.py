@@ -6,6 +6,8 @@ for memory to become free, and (3) volunteers to be the first process to be kill
 """
 from __future__ import annotations
 
+import ctypes
+import gc
 import os
 from pathlib import Path
 import re
@@ -30,8 +32,6 @@ class NotEnoughMemory(MemoryError):
 
 
 def _windows_available() -> int | None:
-    import ctypes
-
     class Status(ctypes.Structure):
         _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
             (name, ctypes.c_uint64) for name in ('total', 'available', 'page_total', 'page_available',
@@ -67,6 +67,16 @@ def available_bytes() -> int | None:
     except (OSError, ValueError, IndexError):
         pass
     return None
+
+
+def give_back() -> None:
+    """Return freed memory to the system after a long list (glibc keeps it otherwise)."""
+    gc.collect()
+    if sys.platform.startswith('linux'):
+        try:
+            ctypes.CDLL(None).malloc_trim(0)
+        except (OSError, AttributeError):
+            pass        # another C library
 
 
 def model_bytes(model_path) -> int:
