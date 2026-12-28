@@ -396,3 +396,12 @@ Tamamlanınca `notify_on_complete` → `notify-send` (Linux) bildirimi.
   Ayar `download.auto_connections`; kayıt alanı `auto_connections`. En çok 24 bağlantı. Hız sınırı varken ölçüm yapılmaz.
 - Platform: `paths`, `sources`, `network.mac_*`, `memory`, `clipboard`, `desktop.notification_command`, `tools/install_native_host.py`, `launch.py`.
 - `.github/workflows/test.yml`: Ubuntu, Windows, macOS.
+
+## v3.8.1 eki
+- `SegmentedDownloader(sure_connections=…)`: bu sayının üstündeki bağlantılar denemedir. Bayt almadan reddedilirse (durum kodu,
+  200 gövdesi, kopma) çekilir, büyüme biter. Asıl bağlantı aynı anda reddedilirse `REFUSALS` kez kısa arayla yeniden dener.
+  `best_is_final` yoksa ve öğrenilenden iyi değilse `manager.fastest` değişmez.
+- `captions.fetch(..., check_stop)`: sıra ve aralık beklemesi durdurulabilir.
+- Altyazı reddi ≥ `WHISPER_AFTER` iken Whisper: kaydın kendi `whisper_fallback` değeri ya da (liste üyesiyse) genel ayar.
+  Aynı anda en çok `WHISPER_AT_ONCE` (yolda + `Store.pending()`); dolunca kayıt altyazı sırasında bekler. Liste üyesi ya da
+  klasörü seçilmiş kayıtta iş `export={'folder','format':'txt'}` ile açılır, başlık numara önekini taşır.

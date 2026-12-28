@@ -13,7 +13,7 @@ import json
 import re
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -111,16 +111,29 @@ def choose_track(info: dict, preferred: tuple[str, ...] = PREFERRED) -> Track | 
     return None
 
 
-def fetch(track: Track, timeout: float = 20.0) -> str:
-    """Download the caption text through the automatic network route."""
+def _pause(seconds: float, check_stop: Callable[[], None]) -> None:
+    ready = time.monotonic() + seconds
+    while (left := ready - time.monotonic()) > 0:
+        check_stop()
+        time.sleep(min(0.2, left))
+
+
+def fetch(track: Track, timeout: float = 20.0, check_stop: Callable[[], None] = lambda: None) -> str:
+    """Download the caption text through the automatic network route.
+
+    ``check_stop`` raises when the user paused or cancelled: waiting for a turn can take a minute.
+    """
     global _next_at
-    with _slot:
+    while not _slot.acquire(timeout=0.2):
+        check_stop()
+    try:
+        check_stop()
         # Whoever waited for the slot while another request was refused does not ask again.
         if cooldown.left() > 0:
             raise CaptionsLimited(track=track)
-        time.sleep(max(0.0, _next_at - time.monotonic()))
+        _pause(_next_at - time.monotonic(), check_stop)
         try:
-            text = _fetch_patiently(track, timeout)
+            text = _fetch_patiently(track, timeout, check_stop)
         except CaptionsLimited:
             cooldown.refused()
             rhythm.refused()
@@ -130,9 +143,11 @@ def fetch(track: Track, timeout: float = 20.0) -> str:
         cooldown.answered()
         rhythm.answered()
         return text
+    finally:
+        _slot.release()
 
 
-def _fetch_patiently(track: Track, timeout: float) -> str:
+def _fetch_patiently(track: Track, timeout: float, check_stop: Callable[[], None]) -> str:
     """A connection that breaks once is nothing to report; only a line that stays down is."""
     for pause in DROP_RETRIES:
         try:
@@ -140,7 +155,7 @@ def _fetch_patiently(track: Track, timeout: float) -> str:
         except DownloadFailed as exc:
             if not exc.network:
                 raise
-            time.sleep(pause)
+            _pause(pause, check_stop)
     return _fetch(track, timeout)
 
 
@@ -305,12 +320,13 @@ def usable_track(data: dict | None) -> Track | None:
         return None
 
 
-def transcript_files(info: dict, title: str = '', track: Track | None = None) -> dict[str, Any] | None:
+def transcript_files(info: dict, title: str = '', track: Track | None = None,
+                     check_stop: Callable[[], None] = lambda: None) -> dict[str, Any] | None:
     """``{"srt", "txt", "language", "automatic"}`` for the best track, or ``None``."""
     track = track or choose_track(info)
     if track is None:
         return None
-    cues = parse(fetch(track), track.ext)
+    cues = parse(fetch(track, check_stop=check_stop), track.ext)
     if not cues:
         return None
     return {'srt': to_srt(cues), 'txt': to_text(cues, title), 'language': track.language,

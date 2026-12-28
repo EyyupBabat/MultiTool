@@ -124,7 +124,8 @@ LIMIT_WAITING = {
     'pages': 'YouTube istekleri bir süreliğine sınırladı; sırada bekliyor, kendiliğinden sürecek.',
 }
 HELD_UP = ('bot değilim', 'sınırladı')     # errors of older versions that waiting would have solved
-WHISPER_AFTER = 3          # refusals in a row before speech-to-text takes over from captions
+WHISPER_AFTER = 3          # refusals in a row before speech-to-text takes over from captions …
+WHISPER_AT_ONCE = 2        # … a few at a time: captions are far quicker when they come back
 INTERRUPTED = 'Uygulama kapandığı için duraklatıldı; devam ettirebilirsin.'
 MAX_BOT_WAITS = 48         # tries of one video before it is given up
 MOST_CONNECTIONS = 24      # adaptive growth never goes beyond this
@@ -209,7 +210,8 @@ class DownloadManager:
                  notifier: Callable[[str, str], object] | None = None,
                  scanner: Callable[[Path], dict] | None = None,
                  scanner_available: Callable[[], bool] | None = None,
-                 transcriber: Callable[[Path, str], str | None] | None = None):
+                 transcriber: Callable[..., str | None] | None = None,
+                 transcriber_pending: Callable[[], int] = lambda: 0):
         """``notifier`` / ``scanner`` default to :mod:`app.desktop` (notify-send, clamscan)."""
         self.root = root
         self.settings = settings
@@ -253,7 +255,8 @@ class DownloadManager:
         self.fastest: dict[str, int] = {}               # host → connections that were fastest there
         self.archive = Archive(root.parent / 'archive.json')
         self._set_browser(settings.section('download')['youtube_browser'])
-        # Speech-to-text fallback for videos without captions: (audio file, title) → job id.
+        # Speech-to-text fallback for videos without captions: (audio file, title[, folder]) → job id.
+        self.transcriber_pending = transcriber_pending
         self.transcriber = transcriber
         settings.subscribe(self._settings_changed)
         self._load()
@@ -723,7 +726,7 @@ class DownloadManager:
                 raise DownloadConflict('Yalnızca hata veren veya iptal edilen indirmeler yeniden denenebilir.')
             fields: dict[str, Any] = {'status': 'queued', 'message': 'Yeniden deneniyor.', 'error': None,
                                       'finished_at': None, 'speed_bps': 0, 'eta_seconds': None,
-                                      'network_failure': False, 'auto_resumes': 0}
+                                      'network_failure': False, 'auto_resumes': 0, 'bot_waits': 0}
             if record['status'] == 'cancelled':
                 fields.update(downloaded_bytes=0, segments=[])
             if record.get('awaiting_folder'):      # cancelled before a folder was chosen: ask again
@@ -1222,9 +1225,22 @@ class DownloadManager:
         return self.pace.wait() <= 0 and (not self._reading or self.pace.relaxed())
 
     def _whisper_instead(self, record: dict[str, Any]) -> bool:
-        """Captions stay refused: speech-to-text may write this transcript from the sound."""
-        return bool(self.transcriber and (record.get('media_request') or {}).get('whisper_fallback')
-                    and captions.cooldown.streak >= WHISPER_AFTER)
+        """Captions stay refused and speech-to-text has room for this transcript (lock held)."""
+        if not self._whisper_allowed(record):
+            return False
+        busy = {id for id in {*self.tasks, *self._reading} if self._is_light(self.records.get(id))}
+        return len(busy - {record.get('id')}) + self.transcriber_pending() < WHISPER_AT_ONCE
+
+    def _whisper_allowed(self, record: dict[str, Any]) -> bool:
+        """Whether speech-to-text may write a transcript whose captions stay refused.
+
+        A list asks for it separately (hundreds of videos without captions take hours), but captions
+        that YouTube holds back for hours are another matter: there the general setting decides.
+        """
+        if not self.transcriber or captions.cooldown.streak < WHISPER_AFTER:
+            return False
+        return bool((record.get('media_request') or {}).get('whisper_fallback')
+                    or (record.get('group') and self.settings.section('download')['whisper_fallback']))
 
     def _busy_lane(self, record: dict[str, Any]) -> str:
         if ytinfo.pages.active:
@@ -1355,7 +1371,7 @@ class DownloadManager:
         start = min(MOST_CONNECTIONS, max(record['connections'], self.fastest.get(host, 0) - GROW_STEP)) if most else record['connections']
         engine = SegmentedDownloader(
             record['url'], directory / 'download.mtpart', directory / 'download.mtstate', headers=headers,
-            connections=start, max_connections=most, limiter=self.limiter, limit=self._limit_for(id),
+            connections=start, max_connections=most, sure_connections=record['connections'], limiter=self.limiter, limit=self._limit_for(id),
             min_split=self.min_split,
             on_progress=lambda snapshot: self._task_update(id, task, **snapshot),
             on_message=lambda text: self._task_update(id, task, message=text),
@@ -1374,7 +1390,8 @@ class DownloadManager:
         self._task_update(id, task, **fields, filename=filename, category=category, status='downloading',
                           target_dir=target, message=self._downloading_message(target, single=connections == 1))
         engine.run()
-        if most and host:
+        # A file that was over before more could be tried says nothing about the site.
+        if most and host and (engine.best_is_final or engine.best_connections > self.fastest.get(host, 0)):
             self.fastest.pop(host, None)
             self.fastest[host] = engine.best_connections
             while len(self.fastest) > 200:
@@ -1447,9 +1464,9 @@ class DownloadManager:
                 track=record.get('caption_track'))
         except (fast_media.NoCaptions, SourceBusy) as reason:
             limited = isinstance(reason, SourceBusy)
-            if limited and (reason.lane != 'captions' or not self._whisper_instead(record)):
+            if limited and (reason.lane != 'captions' or not self._whisper_allowed(record)):
                 raise
-            if not (media.get('whisper_fallback') and self.transcriber):
+            if not limited and not (media.get('whisper_fallback') and self.transcriber):
                 raise DownloadFailed('Bu videoda altyazı yok. Transkript için “Altyazı yoksa Whisper” seçeneğini aç.',
                                      permanent=True) from None
             # Download the audio, hand it to speech-to-text and keep no audio file.
@@ -1459,7 +1476,7 @@ class DownloadManager:
                 update=lambda **fields: self._task_update(id, task, **fields),
                 should_stop=self._stop_reason(task), limiter=self.limiter, limit=self._limit_for(id),
                 stall_timeout=self.stall_timeout, min_split=self.min_split)
-            self._transcribe_and_finish(id, task, result.path, result.title, limited=limited)
+            self._transcribe_and_finish(id, task, result.path, result.title, limited=limited, info=result.info)
             shutil.rmtree(directory, ignore_errors=True)
             return
         if task.stop:
@@ -1481,22 +1498,28 @@ class DownloadManager:
         job = None
         if result.captions_missing and media.get('whisper_fallback') and self.transcriber:
             audio = next((path for path, _ in result.extras if path.suffix in {'.m4a', '.opus', '.ogg', '.mp3'}), None)
-            job = self._send_to_transcriber(audio or result.path, title)
+            job = self._send_to_transcriber(audio or result.path, title, info=result.info)
         self._finish(id, task, result.path, filename, category, note=result.note, extras=extras,
                      transcript_job=job, work_dir=directory)
 
-    def _send_to_transcriber(self, path: Path | None, title: str) -> str | None:
+    def _send_to_transcriber(self, path: Path | None, title: str, folder: str = '',
+                             info: dict | None = None) -> str | None:
         if not path or not self.transcriber:
             return None
         try:
-            return self.transcriber(path, title)
+            more = {'folder': folder, 'language': str((info or {}).get('language') or '')}
+            return self.transcriber(path, title, **{key: value for key, value in more.items() if value})
         except Exception:  # noqa: BLE001 - the download itself succeeded
             logging.exception('Transkripsiyon işi oluşturulamadı')
             return None
 
     def _transcribe_and_finish(self, id: str, task: Task, audio: Path | None, title: str,
-                               limited: bool = False) -> None:
-        job = self._send_to_transcriber(audio, title)
+                               limited: bool = False, info: dict | None = None) -> None:
+        with self.lock:
+            record = dict(self.records.get(id) or {})
+        # The text belongs into the folder of the list (or the one the user chose), numbered like the others.
+        folder = str(record.get('target_dir') or '') if record.get('group') or record.get('user_target_dir') else ''
+        job = self._send_to_transcriber(audio, f"{record.get('name_prefix') or ''}{title}", folder, info)
         if not job:
             raise DownloadFailed('Altyazı yok ve ses transkripsiyon kuyruğuna eklenemedi.', permanent=False)
         if task.stop:
@@ -1505,7 +1528,8 @@ class DownloadManager:
         self._task_update(id, task, status='completed', saved_path=None, network_failure=False, speed_bps=0,
                           eta_seconds=0, active_connections=0, error=None, finished_at=now(), transcript_job=job,
                           message=('YouTube altyazıyı sınırladı' if limited else 'Altyazı yoktu') +
-                                  '; ses Whisper ile yazıya dökülmek üzere Transkriptler kuyruğuna eklendi.')
+                                  '; ses Whisper ile yazıya dökülmek üzere Transkriptler kuyruğuna eklendi.' +
+                                  (' Bitince metin bu klasöre kaydedilir.' if folder else ''))
 
     def _run_media_ytdlp(self, id: str, task: Task, record: dict, headers: dict[str, str],
                          transcript_only: bool = False) -> None:

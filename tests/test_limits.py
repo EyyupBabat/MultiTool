@@ -198,12 +198,12 @@ class LongListTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def manager(self, transcriber=None):
+    def manager(self, transcriber=None, pending=lambda: 0):
         settings = SettingsStore(self.root / 'settings.json')
         settings.update({'download': {'youtube_auto_pace': False, 'max_concurrent': 3}})
         manager = DownloadManager(self.root / 'downloads', settings, lambda: self.root / 'out',
                                   network_watch_interval=0.1, notifier=lambda *a: None, scanner=lambda p: {},
-                                  scanner_available=lambda: False, transcriber=transcriber)
+                                  scanner_available=lambda: False, transcriber=transcriber, transcriber_pending=pending)
         manager._seconds_since = lambda stamp: 1e9           # do not wait a minute after a dropped connection
         manager.start()
         return manager
@@ -262,7 +262,7 @@ class LongListTests(unittest.TestCase):
             if media['kind'] == 'transcript':
                 raise SourceBusy('sınır', 'captions')
             return fast_media.FastResult(path=self.root / 'ses.m4a', title='Ses', info={})
-        manager = self.manager(lambda path, title: sent.append(title) or 'is-1')
+        manager = self.manager(lambda path, title, folder='': sent.append(title) or 'is-1')
         self.addCleanup(manager.shutdown)
         with patch.object(captions.cooldown, 'steps', (300.0,)), patch.object(fast_media, 'run_fast_media', side_effect=fast):
             for _ in range(manager_module.WHISPER_AFTER):
@@ -272,6 +272,103 @@ class LongListTests(unittest.TestCase):
             self.assertTrue(self.wait(lambda: self.states(manager).count('completed') == 4, 8))
         self.assertEqual(len(sent), 4)
         self.assertIn('sınırladı', manager.list()[0]['message'])
+
+    def test_pause_and_shutdown_do_not_wait_for_the_caption_rhythm(self):
+        manager = self.manager()
+        self.addCleanup(manager.shutdown)
+        with patch.object(captions, '_next_at', time.monotonic() + 30):
+            self.fill(manager, 4)
+            self.assertTrue(self.wait(lambda: self.youtube.pages == 4, 5))
+            time.sleep(0.2)
+            first = manager.list()[-1]['id']
+            manager.pause(first)
+            self.assertTrue(self.wait(lambda: first not in manager.tasks, 1.5), 'its place is free at once')
+            started = time.monotonic()
+            manager.shutdown()
+            self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(self.youtube.captions, 0, 'nobody asked')
+
+    def test_retrying_by_hand_starts_counting_again(self):
+        manager = self.manager()
+        self.addCleanup(manager.shutdown)
+        self.fill(manager, 1)
+        self.assertTrue(self.wait(lambda: self.states(manager) == ['completed']))
+        id = manager.list()[0]['id']
+        manager._update(id, status='failed', error='sınırladı', bot_waits=manager_module.MAX_BOT_WAITS)
+        with patch.object(captions.cooldown, 'steps', (300.0,)):
+            captions.cooldown.refused()
+            manager.retry_failed()
+            self.assertEqual(manager.records[id]['bot_waits'], 0)
+
+    def refused_list(self, setting):
+        """A list without the "Whisper" tick while YouTube refuses every caption."""
+        self.youtube.busy_until = time.time() + 1000
+        jobs, most = [], []
+
+        def transcribe(path, title, folder='', language=''):
+            jobs.append((title, folder))
+            most.append(len(jobs) - transcribe.done)
+            return f'is-{len(jobs)}'
+        transcribe.done = 0
+
+        def fast(url, page, media, *args, **kwargs):
+            if media['kind'] == 'audio':
+                (self.root / 'ses.m4a').write_bytes(b'x')
+                return fast_media.FastResult(path=self.root / 'ses.m4a', title='Ses', info={})
+            return real(url, page, media, *args, **kwargs)
+        real = fast_media.run_fast_media
+        patcher = patch.object(fast_media, 'run_fast_media', side_effect=fast)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        manager = self.manager(transcribe, lambda: len(jobs) - transcribe.done)
+        self.addCleanup(manager.shutdown)
+        manager.settings.update({'download': {'whisper_fallback': setting}})
+        for index in range(12):
+            manager.create(url=f'https://www.youtube.com/watch?v={index:011d}', mode='media', media=dict(TRANSCRIPT),
+                           name_prefix=f'{index + 1:03d} - ', target_dir=str(self.root / 'liste'),
+                           group={'id': 'liste', 'title': 'Liste', 'index': index + 1, 'total': 12})
+        return manager, jobs, most, transcribe
+
+    def test_a_list_uses_speech_to_text_a_few_at_a_time_and_captions_again_when_they_are_back(self):
+        manager, jobs, most, transcribe = self.refused_list(True)
+        self.assertTrue(self.wait(lambda: len(jobs) >= 2, 10))
+        time.sleep(0.6)
+        waiting = self.states(manager).count('queued')
+        self.assertGreaterEqual(waiting, 6, 'the rest waits for captions instead of filling the queue')
+        transcribe.done = len(jobs)                        # speech-to-text finished those
+        self.assertTrue(self.wait(lambda: len(jobs) >= 4, 10), 'then the next ones')
+        self.youtube.busy_until = 0.0
+        self.assertTrue(self.wait(lambda: self.states(manager).count('completed') == 12, 20), self.states(manager))
+        self.assertLess(len(jobs), 12, 'captions took over again')
+        self.assertLessEqual(max(most), 5)
+        title, folder = jobs[0]
+        self.assertRegex(title, r'^0\d\d - Ses$')
+        self.assertEqual(folder, str(self.root / 'liste'))
+
+    def test_a_list_only_waits_when_speech_to_text_is_switched_off(self):
+        manager, jobs, _, _ = self.refused_list(False)
+        self.assertTrue(self.wait(lambda: captions.cooldown.streak > manager_module.WHISPER_AFTER, 10))
+        time.sleep(0.3)
+        self.assertEqual(jobs, [])
+        self.assertEqual(set(self.states(manager)) - {'probing', 'downloading'}, {'queued'})
+
+    def test_the_speech_to_text_job_saves_its_text_into_the_folder(self):
+        from app.main import make_transcriber
+        from app.store import Store
+        store = Store(self.root / 'jobs')
+        settings = SettingsStore(self.root / 'ayar.json')
+        (self.root / 'ses.m4a').write_bytes(b'x')
+        id = make_transcriber(store, settings)(self.root / 'ses.m4a', '001 - Ders', str(self.root / 'liste'))
+        self.assertEqual(store.pending(), 1)
+        self.assertEqual(store.get(id)['options']['language'], 'tr')
+        for language, wanted in (('tr-TR', 'tr'), ('en', 'auto'), ('', 'tr')):
+            other = make_transcriber(store, settings)(self.root / 'ses.m4a', 'x', language=language)
+            self.assertEqual(store.get(other)['options']['language'], wanted)
+            store.update(other, status='cancelled')
+        store.update(id, status='completed', segments=[{'start': 0, 'end': 1, 'text': 'merhaba'}])
+        store._export(id)
+        self.assertEqual((self.root / 'liste' / '001 - Ders.txt').read_text(encoding='utf-8'), 'merhaba\n')
+        self.assertEqual(store.pending(), 0)
 
     def test_a_connection_that_breaks_once_is_not_reported(self):
         self.youtube.captions = 10                          # the next one is number 11: dropped

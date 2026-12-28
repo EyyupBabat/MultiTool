@@ -476,7 +476,7 @@ class ReadAheadTests(unittest.TestCase):
         info = {'subtitles': {'tr': [{'ext': 'json3', 'url': 'https://example.org/c'}]}}
         answers = [captions.CaptionsLimited('429'), CaptionTests.JSON3]
 
-        def fetch(track, timeout=20.0):
+        def fetch(track, timeout=20.0, check_stop=None):
             answer = answers.pop(0)
             if isinstance(answer, Exception):
                 raise answer
@@ -490,7 +490,7 @@ class ReadAheadTests(unittest.TestCase):
             self.assertIsNone(job.result(lambda: None))
             self.assertTrue(job.limited)
             with self.assertRaises(fast_media.SourceBusy):
-                fast_media._transcript_of(info, 't')
+                fast_media._transcript_of(info, 't', lambda: None)
 
     def test_caption_requests_are_spaced_and_pause_after_a_429(self):
         track = captions.Track('tr', 'https://example.org/c', 'json3', False)

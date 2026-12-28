@@ -65,6 +65,7 @@ GROW_EVERY = 1.5        # seconds one number of connections is measured
 GROW_STEP = 4
 GROW_WARMUP = 1.0       # new connections need this long to reach their speed; not measured
 GROW_SHARE = 0.4        # a step must bring this share of what it could bring at most, or it is taken back
+REFUSALS = 3            # tries of an ordinary connection after more were opened and one was refused
 GROW_LEFT = 6.0        # no more trying when the rest takes less than this many seconds
 LINK_EXPIRED = 'İndirme bağlantısının süresi doldu. Sayfadan indirmeyi yeniden başlat; inen kısım korunur.'
 WAITING_NETWORK = ('Bağlantı kesildi ({route}); ağ yolu yeniden denetleniyor. Bağlantı gelince kendiliğinden '
@@ -380,7 +381,7 @@ class SegmentedDownloader:
                  report_failure: Callable[[Any], None] | None = None,
                  on_message: Callable[[str | None], None] | None = None,
                  max_request: int = 0, state_key: str | None = None, trust_size: bool = False,
-                 max_connections: int = 0):
+                 max_connections: int = 0, sure_connections: int = 0):
         """``max_retries`` bounds consecutive transient *HTTP* errors (5xx/429) per connection;
         network errors are retried until ``stall_timeout`` passes without progress.
         ``route_for`` / ``report_failure`` default to :mod:`app.network`; ``on_message``
@@ -398,7 +399,12 @@ class SegmentedDownloader:
         self.connections = max(1, min(32, int(connections)))
         # Upper bound for adaptive growth; 0 = the number stays as it is.
         self.max_connections = max(self.connections, min(32, int(max_connections or 0)))
+        # Connections beyond this number are a try: when the server refuses them they just end.
+        self.sure_connections = max(1, min(self.connections, int(sure_connections or self.connections)))
         self.best_connections = self.connections      # what turned out to be fastest (for the next time)
+        self.best_is_final = False                    # … after trying more (or being refused more)
+        self._refused = False
+        self._tried_more = False
         self.conditional = True                       # send If-Range
         self._surplus = 0                             # connections that should stop at their next segment
         self.limiter = limiter or RateLimiter(0)
@@ -569,6 +575,10 @@ class SegmentedDownloader:
             workers = min(self.connections, max(1, sum(1 for s in self.segments if s.remaining)))
             grow = self._segment_worker if workers == self.connections < self.max_connections else None
             self._supervise([self._segment_worker] * workers, grow)
+            for _ in range(3):      # the last connection gave its part back while the others were leaving
+                if not any(segment.remaining for segment in self.segments):
+                    break
+                self._supervise([self._segment_worker])
             if any(segment.remaining for segment in self.segments):
                 raise DownloadFailed('İndirme eksik kaldı; devam ettirerek tamamlayabilirsin.', permanent=False)
             os.fsync(self._fd)
@@ -621,7 +631,7 @@ class SegmentedDownloader:
 
     def _fetch_segment(self, segment: Segment, validator: str | None) -> bool:
         """Download one segment; False when this connection retires (others continue)."""
-        attempt = 0
+        attempt = refusals = 0
         size = self.probe_result.size if self.probe_result else None
         while not self._abort.is_set():
             with self._lock:
@@ -654,7 +664,7 @@ class SegmentedDownloader:
                         self._throttle(len(chunk))
                         written, finished = self._write_segment(segment, chunk)
                         if written:
-                            progressed = True
+                            progressed, refusals = True, 0
                         if finished:
                             return True
                 finally:
@@ -669,12 +679,22 @@ class SegmentedDownloader:
                     attempt = 0  # this request's slice is done; ask for the next one
                     continue
                 raise httpx.ReadError('Sunucu bağlantıyı parça tamamlanmadan kapattı.')
-            except _Restart:
-                raise
             except Exception as exc:
-                if self._abort.is_set():
+                if self._abort.is_set() and not isinstance(exc, _Restart):
                     return True
-                attempt = self._handle_error(exc, route, attempt, progressed)
+                if not progressed and self._worker_state.extra and self._retire():
+                    self._refused = True        # the server does not want this many; the others go on
+                    return False
+                if not progressed and self._tried_more and refusals < REFUSALS and (
+                        isinstance(exc, _Restart) or not is_retryable(exc)):
+                    # An extra connection may have taken this one's place: it is gone in a moment.
+                    self._refused = True
+                    refusals += 1
+                    attempt = refusals
+                elif isinstance(exc, _Restart):
+                    raise
+                else:
+                    attempt = self._handle_error(exc, route, attempt, progressed)
                 if attempt < 0:
                     return False
                 self._sleep(self._delay(attempt), self._abort.is_set)
@@ -818,12 +838,13 @@ class SegmentedDownloader:
         self._trouble_since = None
         self._samples.clear()
         self._samples.append((time.monotonic(), self.downloaded))
+        self._tried_more = len(targets) > self.sure_connections
         with self._lock:
             self._live = len(targets)
             for segment in self.segments:
                 segment.last_done, segment.speed = segment.done, 0.0
         sampled_at = time.monotonic()
-        threads = [threading.Thread(target=self._guard, args=(target,), daemon=True,
+        threads = [threading.Thread(target=self._guard, args=(target, index >= self.sure_connections), daemon=True,
                                     name=f'mt-segment-{index}') for index, target in enumerate(targets)]
         for thread in threads:
             thread.start()
@@ -893,12 +914,15 @@ class SegmentedDownloader:
         limited = any(limiter.rate for limiter in self.limiters)
         left = sum(segment.remaining for segment in self.segments)
         change = growth.decide(now, self.downloaded, left, blocked=limited or self._trouble_since is not None)
-        self.best_connections = growth.best
+        if self._refused:
+            growth.settled = True
+        self.best_connections, self.best_is_final = growth.best, growth.settled
         if change > 0:
+            self._tried_more = True
             with self._lock:
                 self._live += change
             for _ in range(change):
-                thread = threading.Thread(target=self._guard, args=(target,), daemon=True,
+                thread = threading.Thread(target=self._guard, args=(target, True), daemon=True,
                                           name=f'mt-segment-{len(threads)}')
                 threads.append(thread)
                 thread.start()
@@ -925,10 +949,11 @@ class SegmentedDownloader:
         for limiter in self.limiters:
             limiter.consume(amount, self._abort.is_set)
 
-    def _guard(self, target: Callable[[], None]) -> None:
+    def _guard(self, target: Callable[[], None], extra: bool = False) -> None:
         with self._lock:
             self._active += 1
         self._worker_state.retired = False
+        self._worker_state.extra = extra
         try:
             target()
         except BaseException as exc:  # noqa: BLE001 - reported by the supervisor

@@ -65,6 +65,10 @@ class FileServer:
         self.force_status: int | None = None   # answer every request with this status; open bodies end
         self.fail_from: int | None = None      # ranged requests starting at/after this offset get 503 …
         self.fail_from_count = 0               # … this many times
+        self.most_open: int | None = None      # more transfers at the same time are refused …
+        self.over_status = 403                 # … with this status (200: an HTML page, 0: connection reset)
+        self.refused = 0
+        self._open = 0
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -80,6 +84,28 @@ class FileServer:
                 self._serve(head=False)
 
             def _serve(self, head: bool):
+                with server.lock:
+                    over = server.most_open is not None and server._open >= server.most_open
+                    server.refused += over
+                    server._open += not over
+                if not over:
+                    try:
+                        return self._answer(head)
+                    finally:
+                        with server.lock:
+                            server._open -= 1
+                if server.over_status == 0:
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
+                body = b'<html>Too many connections</html>'
+                self.send_response(server.over_status)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                if not head:
+                    self.wfile.write(body)
+
+            def _answer(self, head: bool):
                 with server.lock:
                     server.requests.append({'path': self.path, 'range': self.headers.get('Range'),
                                             'if_range': self.headers.get('If-Range'),

@@ -219,7 +219,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
         # Found on an earlier try; only the caption server had asked to wait.
         title = str(track.get('title') or 'medya')
         try:
-            files = _transcript_of({}, title, saved)
+            files = _transcript_of({}, title, check_stop, saved)
         except httpx.HTTPStatusError:
             pass        # the signed address expired: read the page again
         else:
@@ -234,7 +234,7 @@ def run_fast_media(url: str, page_url: str, media: dict, connections: int, heade
         on_info(info)
     result = FastResult(path=None, title=title, info=info)
     if kind == 'transcript':
-        files = _transcript_of(info, title)
+        files = _transcript_of(info, title, check_stop)
         result.path, note = _transcript_only(files, work_dir)
         result.note = note
         return result
@@ -367,7 +367,7 @@ def _captions_patiently(info: dict, title: str, waits: tuple[float, ...], check_
                         say: Callable[[str], None]) -> dict | None:
     for wait in (*waits, None):
         try:
-            return captions.transcript_files(info, title)
+            return captions.transcript_files(info, title, check_stop=check_stop)
         except captions.CaptionsLimited:
             if wait is None:
                 raise DownloadFailed(CAPTIONS_LIMITED, permanent=False) from None
@@ -379,10 +379,11 @@ def _captions_patiently(info: dict, title: str, waits: tuple[float, ...], check_
     raise AssertionError('unreachable')
 
 
-def _transcript_of(info: dict, title: str, track: captions.Track | None = None) -> dict | None:
+def _transcript_of(info: dict, title: str, check_stop: Callable[[], None],
+                   track: captions.Track | None = None) -> dict | None:
     """The transcript alone: a refusal goes back to the queue, which knows when to ask again."""
     try:
-        return captions.transcript_files(info, title, track)
+        return captions.transcript_files(info, title, track, check_stop)
     except captions.CaptionsLimited as limited:
         saved = captions.saved_track(limited.track, title) if limited.track else None
         raise SourceBusy(CAPTIONS_LIMITED, 'captions', saved) from None

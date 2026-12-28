@@ -1,5 +1,15 @@
 # Değişiklikler
 
+## MultiTool 3.8.1 — 28 Aralık 2026
+
+- **Listeler saatlerce beklemiyor:** YouTube altyazıyı üst üste üç kez reddederse, listede "Whisper" işaretli olmasa da Ayarlar'daki
+  "Altyazı yoksa Whisper" açıksa ses indirilip bu bilgisayarda yazıya dökülüyor. Aynı anda birkaç video gidiyor, altyazı arada yeniden
+  deneniyor ve açılınca hızlı yola dönülüyor. Metin, listenin klasörüne numarasıyla (`001 - Ad.txt`) kaydediliyor. Video başka bir dildeyse Whisper dili kendisi algılıyor.
+- **Düzeltme:** Fazladan açılan bağlantıları kabul etmeyen sunucular (403, "çok fazla bağlantı" sayfası) indirmeyi bozamıyor;
+  fazlalık çekiliyor, indirme sürüyor.
+- **Düzeltme:** Altyazı sırası bekleyen transkript duraklatılınca/iptal edilince ya da program kapanınca hemen bırakıyor.
+- **Düzeltme:** "Yeniden dene" eski bekleme sayacını sıfırlıyor; kısa dosyalar bir site için öğrenilen bağlantı sayısını bozmuyor.
+
 ## MultiTool 3.8.0 — 28 Aralık 2026
 
 - **Uzun listeler artık yarıda hata vermiyor.** YouTube "çok sık istek" ya da "bot değilim" dediğinde videolar hata olmuyor, sırada

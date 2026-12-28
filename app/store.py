@@ -79,6 +79,11 @@ class Store:
                 raise JobNotFound(id)
             return copy.deepcopy(self.jobs[id])
 
+    def pending(self) -> int:
+        """Jobs waiting or running."""
+        with self.lock:
+            return sum(job['status'] in ACTIVE for job in self.jobs.values())
+
     def update(self, id: str, **fields: Any) -> None:
         with self.lock:
             if id not in self.jobs:

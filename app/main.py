@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def make_transcriber(store: Store, settings: SettingsStore):
     """Speech-to-text fallback for videos without captions: queue a local Whisper job."""
-    def transcribe(path: Path, title: str) -> str | None:
+    def transcribe(path: Path, title: str, folder: str = '', language: str = '') -> str | None:
         import os
         import shutil
         from .api.jobs import ALLOWED_EXT, Options
@@ -39,7 +39,11 @@ def make_transcriber(store: Store, settings: SettingsStore):
         if suffix not in ALLOWED_EXT or not path.is_file():
             return None
         options = Options().checked(settings.section('transcribe'))
-        job = store.create((title or path.stem)[:250] or 'Video', 'file', options)
+        spoken = language.split('-')[0].lower()
+        if spoken and spoken != options['language']:
+            options['language'] = 'auto'        # another language than usual: let Whisper listen
+        more = {'export': {'folder': folder, 'format': 'txt'}} if folder else {}
+        job = store.create((title or path.stem)[:250] or 'Video', 'file', options, **more)
         destination = store.directory(job['id']) / ('source' + suffix)
         try:
             os.link(path, destination)
@@ -59,7 +63,7 @@ async def lifespan(app: FastAPI):
     settings = SettingsStore(data / 'settings.json')
     store = Store(data / 'jobs')
     manager = DownloadManager(data / 'downloads', settings, stats=StatsStore(data / 'stats.json'),
-                              transcriber=make_transcriber(store, settings))
+                              transcriber=make_transcriber(store, settings), transcriber_pending=store.pending)
     ytinfo.warm_up()
     scheduler = Scheduler(manager, settings)
     monitor = clipboard.ClipboardMonitor(
