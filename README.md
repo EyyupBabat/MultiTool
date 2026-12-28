@@ -76,7 +76,7 @@ Paketler indirilemezse ama mevcut ortam zaten çalışıyorsa kurucu uyarı veri
 3. Sonraki açılışlarda masaüstündeki **MultiTool**
    kısayolunu veya `start.cmd` dosyasını kullan.
 
-> Program kodunun testleri Windows Python'u ile Wine altında geçti; kurucu gerçek bir Windows makinesinde denenmedi.
+> Program her güncellemede GitHub'ın Windows makinesinde test ediliyor; kurucu (`setup.cmd`) henüz gerçek bir Windows'ta denenmedi.
 
 ### macOS
 
@@ -85,7 +85,7 @@ Paketler indirilemezse ama mevcut ortam zaten çalışıyorsa kurucu uyarı veri
 3. Uzantıyı aşağıdaki 3 adımla yükle (kendiliğinden yükleme yalnızca Linux'ta var).
 
 > Apple işlemcili Mac'ler içindir: konuşma tanımanın bir paketi (onnxruntime) Intel Mac için artık yayımlanmıyor.
-> macOS desteği gerçek bir Mac'te denenmedi.
+> Program her güncellemede GitHub'ın Mac'inde test ediliyor; kurucu ve pencereler henüz elle denenmedi.
 
 ## Tarayıcı uzantısı — 3 adım
 

@@ -122,3 +122,10 @@
 - Fazla bağlantıyı 403, 429, 503, 200 (HTML sayfası) ya da kopmayla reddeden yerel sunucu: indirme bayt bayt doğru tamamlanıyor.
   3.8.0 bu testte 403 ve 200 yanıtlarında hataya düşüyordu.
 - Denenmedi: macOS, Windows kurucusu, GitHub Actions, uzantı 3.8.0 gerçek tarayıcıda.
+
+## 28 Aralık 2026 — 3.8.2
+- GitHub Actions ilk kez çalıştı: 327 Python testi, 32 arayüz ve 105 uzantı testi ile sunucunun açılıp kapanması Linux, Windows ve
+  macOS'ta (Apple işlemci) geçti; platforma bağlı testler ilgili sistem dışında atlanır.
+- Bulunan hata: sunucu susunca duraklatma 18,6 sn sürüyordu (yerel ölçüm), şimdi 0,08 sn. Gerçek HTTPS indirmesinde 0,05 sn ve
+  kaldığı yerden devam ediyor.
+- Denenmedi: Windows ve macOS kurucuları ile pencereleri elle, uzantı 3.8.0 gerçek tarayıcıda.
