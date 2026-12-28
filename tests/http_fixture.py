@@ -13,6 +13,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import re
 import socket
+from socketserver import TCPServer
 import threading
 import time
 from urllib.parse import urlsplit
@@ -37,7 +38,13 @@ def _without_fake_hosts(host, *args, **kwargs):
 socket.getaddrinfo = _without_fake_hosts
 
 
-class _QuietServer(ThreadingHTTPServer):
+class _LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        TCPServer.server_bind(self)         # HTTPServer also asks DNS for this computer's name: 35 s on macOS
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+class _QuietServer(_LocalServer):
     def handle_error(self, request, client_address):
         pass  # clients closing connections early (pause / cancel) is expected
 
@@ -230,7 +237,7 @@ class FileServer:
         self.httpd.server_close()
 
 
-class _ProxyServer(ThreadingHTTPServer):
+class _ProxyServer(_LocalServer):
     daemon_threads = True
 
     def handle_error(self, request, client_address):

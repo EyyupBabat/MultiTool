@@ -29,7 +29,8 @@ class IsolatedApp(unittest.IsolatedAsyncioTestCase):
     start_workers = False
 
     async def asyncSetUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        # A reader thread may still save its record while the folder goes away.
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.data = Path(self.temp.name) / 'data'
         self.downloads = Path(self.temp.name) / 'Downloads'
         # Never open real windows / notifications, read the real clipboard or power off.
