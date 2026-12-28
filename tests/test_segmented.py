@@ -93,14 +93,10 @@ class SegmentedDownloadTests(EngineCase):
 
     def test_pause_then_resume_from_state_after_restart(self):
         with FileServer(PAYLOAD, chunk=16 * 1024, delay=0.05) as server:
-            stop = threading.Event()
             engine = self.downloader(server.url, connections=4, save_interval=0.1,
-                                     should_stop=lambda: 'pause' if stop.is_set() else None)
-            timer = threading.Timer(0.3, stop.set)
-            timer.start()
+                                     should_stop=lambda: 'pause' if engine.downloaded else None)
             with self.assertRaises(DownloadStopped) as stopped:
                 engine.run()
-            timer.cancel()
             self.assertEqual(stopped.exception.reason, 'pause')
             state = self.folder / 'file.mtstate'
             self.assertTrue(state.exists())
@@ -128,12 +124,26 @@ class SegmentedDownloadTests(EngineCase):
                                      f'bytes {start}-{end} overlap saved part {done_start}-{done_end}')
             self.assertFalse(state.exists())
 
+    def test_pause_does_not_wait_for_a_silent_server(self):
+        for connections in (4, 1):
+            with self.subTest(connections=connections), \
+                    FileServer(PAYLOAD, chunk=64 * 1024, delay=8) as server:      # one piece, then silence
+                asked = []
+
+                def should_stop():
+                    if engine.downloaded and not asked:
+                        asked.append(time.monotonic())
+                    return 'pause' if asked and time.monotonic() - asked[0] > 0.3 else None
+
+                engine = self.downloader(server.url, connections=connections, should_stop=should_stop)
+                with self.assertRaises(DownloadStopped):
+                    engine.run()
+                self.assertLess(time.monotonic() - asked[0], 3)
+
     def test_changed_etag_restarts_from_scratch(self):
         with FileServer(PAYLOAD, chunk=16 * 1024, delay=0.05) as server:
-            stop = threading.Event()
             engine = self.downloader(server.url, connections=2,
-                                     should_stop=lambda: 'pause' if stop.is_set() else None)
-            threading.Timer(0.3, stop.set).start()
+                                     should_stop=lambda: 'pause' if engine.downloaded else None)
             with self.assertRaises(DownloadStopped):
                 engine.run()
             changed = os.urandom(len(PAYLOAD))

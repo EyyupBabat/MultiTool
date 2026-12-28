@@ -49,7 +49,8 @@ python.chmod(0o755)
 ''')
         self.write_tool('ffmpeg', '#!/bin/bash\nexit 0\n')
         self.write_tool('flock', '#!/bin/bash\nexit "${FLOCK_RESULT:-0}"\n')
-        (self.project / 'install.sh').write_text('#!/bin/bash\nprintf "desktop-install\\n" >> "$TEST_TRACE"\nexit "${INSTALL_RESULT:-0}"\n')
+        for script in ('install.sh', 'install-macos.sh'):
+            (self.project / script).write_text('#!/bin/bash\nprintf "desktop-install\\n" >> "$TEST_TRACE"\nexit "${INSTALL_RESULT:-0}"\n')
         self.old_runtime = self.project / '.venv'
         (self.old_runtime / 'bin').mkdir(parents=True)
         (self.old_runtime / 'old-marker').write_text('existing environment')

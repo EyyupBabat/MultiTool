@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## MultiTool 3.8.2 — 28 Aralık 2026
+
+- **Düzeltme:** Sunucu veri göndermeyi kestiğinde (macOS'ta her zaman) duraklatma, iptal ve kapanış 20 saniyeye kadar
+  bekliyordu; artık hemen bırakıyor.
+- Testler macOS, Windows ve yavaş makinelerde de aynı sonucu verecek şekilde düzenlendi.
+
 ## MultiTool 3.8.1 — 28 Aralık 2026
 
 - **Listeler saatlerce beklemiyor:** YouTube altyazıyı üst üste üç kez reddederse, listede "Whisper" işaretli olmasa da Ayarlar'daki

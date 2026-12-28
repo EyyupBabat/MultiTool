@@ -41,6 +41,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import socket
 import threading
 import time
 from typing import Any, Callable
@@ -1048,6 +1049,7 @@ class SegmentedDownloader:
         with self._lock:
             responses = list(self._responses)
         for response in responses:  # unblock reads so pause/cancel is immediate
+            _wake_reader(response)
             try:
                 response.close()
             except Exception:
@@ -1179,6 +1181,18 @@ class _Growth:
         self.step = min(max(GROW_STEP, self.count // 2), self.most - self.count)
         self.count += self.step
         return self.step
+
+
+def _wake_reader(response: httpx.Response) -> None:
+    """End a read that waits in another thread. Closing alone leaves it waiting for its timeout
+    while the server is silent, and on macOS even while data arrives."""
+    try:
+        stream = response.extensions.get('network_stream')
+        sock = stream.get_extra_info('socket') if stream else None
+        if sock is not None:
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)      # the plain call: TLS state belongs to the reader
+    except (OSError, ValueError, TypeError):
+        pass        # already closed
 
 
 def coalesce(segments: list[Segment]) -> list[Segment]:

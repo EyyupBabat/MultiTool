@@ -39,7 +39,7 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='mt-browser-')
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()      # macOS: /var is a link to /private/var
         self.home = self.root / 'home'
         self.system = self.root / 'usr/share'
         self.system_bin = self.root / 'usr/bin'

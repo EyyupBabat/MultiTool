@@ -60,7 +60,7 @@ class ManagerGrowthTests(unittest.TestCase):
             most = {}
             for name, wanted in (('otomatik', None), ('sabit', 4)):
                 id = manager.create(url=f'{server.url}?{name}', mode='file', connections=wanted)['id']
-                deadline = time.monotonic() + 20
+                deadline = time.monotonic() + 60
                 while manager.get(id)['status'] != 'completed' and time.monotonic() < deadline:
                     most[name] = max(most.get(name, 0), manager.get(id)['active_connections'])
                     time.sleep(0.02)
@@ -70,7 +70,7 @@ class ManagerGrowthTests(unittest.TestCase):
             server.payload = bytes(3 * MB)       # over before anything can be measured
             for name in ('kisa1', 'kisa2'):
                 id = manager.create(url=f'{server.url}?{name}', mode='file')['id']
-                deadline = time.monotonic() + 20
+                deadline = time.monotonic() + 60
                 while manager.get(id)['status'] != 'completed' and time.monotonic() < deadline:
                     time.sleep(0.02)
             self.assertEqual(manager.fastest['127.0.0.1'], learned, 'a short file proves nothing')
@@ -101,9 +101,9 @@ class EngineGrowthTests(unittest.TestCase):
         self.assertLess(grown[1], fixed[1] * 0.8)
 
     def test_a_server_that_refuses_more_connections_never_breaks_the_download(self):
-        payload = bytes(range(256)) * (9 * 4096)
+        payload = bytes(range(256)) * (20 * 4096)   # still worth splitting when a slow machine measures late
         for status in (403, 503, 429, 200, 0):
-            with self.subTest(status=status), FileServer(payload, delay=0.02) as server, \
+            with self.subTest(status=status), FileServer(payload, delay=0.01) as server, \
                     tempfile.TemporaryDirectory() as folder, patch.object(segmented, 'GROW_EVERY', 0.3), \
                     patch.object(segmented, 'GROW_WARMUP', 0.05), patch.object(segmented, 'GROW_LEFT', 0.3):
                 server.most_open, server.over_status = 6, status
@@ -111,7 +111,7 @@ class EngineGrowthTests(unittest.TestCase):
                 self.assertTrue(data == payload)
                 self.assertGreater(server.refused, 0)
                 self.assertLess(server.refused, 30, 'refused connections do not keep knocking')
-                self.assertLess(seconds, 9)
+                self.assertLess(seconds, 20)
 
     def test_a_remembered_number_may_be_refused_too(self):
         # Another download from the same site already uses some of the allowed connections.

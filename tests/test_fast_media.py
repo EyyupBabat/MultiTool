@@ -814,9 +814,11 @@ class FolderPickerCommandTests(unittest.TestCase):
     def test_linux_prefers_kdialog_on_kde_and_zenity_elsewhere(self):
         from app import desktop
         tools = {'kdialog': '/usr/bin/kdialog', 'zenity': '/usr/bin/zenity'}
-        with patch.object(desktop.shutil, 'which', side_effect=tools.get), \
+        with patch.object(desktop.sys, 'platform', 'linux'), \
+                patch.object(desktop.shutil, 'which', side_effect=tools.get), \
                 patch.dict(os.environ, {'XDG_CURRENT_DESKTOP': 'KDE'}):
             self.assertEqual(desktop.folder_picker_command('/tmp', 'T')[:2], ['/usr/bin/kdialog', '--title'])
-        with patch.object(desktop.shutil, 'which', side_effect=tools.get), \
+        with patch.object(desktop.sys, 'platform', 'linux'), \
+                patch.object(desktop.shutil, 'which', side_effect=tools.get), \
                 patch.dict(os.environ, {'XDG_CURRENT_DESKTOP': 'GNOME'}):
             self.assertEqual(desktop.folder_picker_command('/tmp', 'T')[0], '/usr/bin/zenity')

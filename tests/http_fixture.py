@@ -73,6 +73,7 @@ class FileServer:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
+            disable_nagle_algorithm = True      # macOS would add ~100 ms to every piece
 
             def log_message(self, *args):
                 pass

@@ -79,7 +79,7 @@ class SecurityTests(IsolatedApp):
         import tomllib
         health = (await self.client.get('/api/health')).json()
         self.assertEqual(health['app'], 'multitool')
-        self.assertEqual(health['version'], '3.8.1')
+        self.assertEqual(health['version'], '3.8.2')
         self.assertEqual(health['version'], VERSION)
         self.assertEqual(main.app.version, VERSION)
         self.assertEqual(tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['version'], VERSION)
@@ -273,9 +273,11 @@ class SystemEndpointTests(IsolatedApp):
 
     async def test_open_browser_picks_first_installed_and_scheme(self):
         from app import desktop
+        for patcher in (patch.object(desktop.os, 'name', 'posix'), patch.object(desktop.sys, 'platform', 'linux')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         installed = {'google-chrome-stable': '/usr/bin/google-chrome-stable', 'brave-browser': '/usr/bin/brave-browser'}
         with patch.object(desktop.shutil, 'which', side_effect=installed.get), \
-                patch.object(desktop.os, 'name', 'posix'), \
                 patch.object(desktop.Path, 'exists', return_value=False), \
                 patch.object(desktop, '_detached_popen') as spawn:
             result = (await self.client.post('/api/extension/open-browser', json={})).json()
