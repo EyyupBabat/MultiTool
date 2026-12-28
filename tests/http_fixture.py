@@ -67,6 +67,7 @@ class FileServer:
         self.fail_from_count = 0               # … this many times
         self.most_open: int | None = None      # more transfers at the same time are refused …
         self.over_status = 403                 # … with this status (200: an HTML page, 0: connection reset)
+        self.silent = 0.0                      # seconds before a transfer (not the probe) is answered
         self.refused = 0
         self._open = 0
         server = self
@@ -121,6 +122,8 @@ class FileServer:
                         server.fail_from_count -= 1
                         status = 503
                     payload, etag = server.payload, server.etag
+                if match and self.headers.get('Range') != 'bytes=0-0':
+                    time.sleep(server.silent)
                 if self.path.startswith('/redirect'):
                     self.send_response(302)
                     self.send_header('Location', server.redirect_to or '/file.bin')

@@ -140,6 +140,20 @@ class SegmentedDownloadTests(EngineCase):
                     engine.run()
                 self.assertLess(time.monotonic() - asked[0], 3)
 
+    def test_pause_does_not_wait_for_an_answer(self):
+        with FileServer(PAYLOAD) as server:
+            server.silent = 8
+            started = time.monotonic()
+            engine = self.downloader(server.url, connections=4,
+                                     should_stop=lambda: 'pause' if time.monotonic() - started > 0.5 else None)
+            with self.assertRaises(DownloadStopped):
+                engine.run()
+            self.assertLess(time.monotonic() - started, 4)
+            server.silent = 0
+            resumed = self.downloader(server.url, connections=4)
+            resumed.run()
+            self.assertEqual((self.folder / 'file.mtpart').read_bytes(), PAYLOAD)
+
     def test_changed_etag_restarts_from_scratch(self):
         with FileServer(PAYLOAD, chunk=16 * 1024, delay=0.05) as server:
             engine = self.downloader(server.url, connections=2,

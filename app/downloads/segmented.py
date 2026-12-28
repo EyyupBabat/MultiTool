@@ -62,6 +62,7 @@ DEFAULT_USER_AGENT = ('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML
 STALL_TIMEOUT = 600.0   # fail after this long without any progress while the network is down
 MAX_BACKOFF = 30.0
 # Adaptive connections: more are opened only while they really make the download faster.
+STOP_GRACE = 1.5        # seconds a stopped download waits for connections that do not answer
 GROW_EVERY = 1.5        # seconds one number of connections is measured
 GROW_STEP = 4
 GROW_WARMUP = 1.0       # new connections need this long to reach their speed; not measured
@@ -820,6 +821,8 @@ class SegmentedDownloader:
 
     def _reset_single(self) -> None:
         with self._lock:
+            if self._abort.is_set():
+                return      # the saved state still counts on these bytes
             if self._fd is not None:
                 os.ftruncate(self._fd, 0)
             self.downloaded = 0
@@ -853,12 +856,16 @@ class SegmentedDownloader:
         last_progress = last_save = 0.0
         progress_bytes, progress_at = self.downloaded, time.monotonic()
         notified = False
+        stopped_at = 0.0
         while any(thread.is_alive() for thread in threads):
             reason = self.should_stop()
             if reason and not self._abort.is_set():
                 self._stop_reason = reason
+                stopped_at = time.monotonic()
                 self._abort_all()
             now = time.monotonic()
+            if stopped_at and now - stopped_at >= STOP_GRACE:
+                break       # still connecting or waiting for an answer; it can no longer write anything
             if self.downloaded != progress_bytes:
                 progress_bytes, progress_at = self.downloaded, now
                 with self._lock:
@@ -1049,11 +1056,11 @@ class SegmentedDownloader:
         with self._lock:
             responses = list(self._responses)
         for response in responses:  # unblock reads so pause/cancel is immediate
-            _wake_reader(response)
-            try:
-                response.close()
-            except Exception:
-                pass
+            if not _wake_reader(response):      # its own thread closes it
+                try:
+                    response.close()
+                except Exception:
+                    pass
 
     def _open(self, client: httpx.Client, headers: dict[str, str]) -> httpx.Response:
         response = open_stream(client, self.url, headers)
@@ -1183,16 +1190,22 @@ class _Growth:
         return self.step
 
 
-def _wake_reader(response: httpx.Response) -> None:
-    """End a read that waits in another thread. Closing alone leaves it waiting for its timeout
-    while the server is silent, and on macOS even while data arrives."""
+def _wake_reader(response: httpx.Response) -> bool:
+    """End a read that waits in another thread; False when there is no socket to do it with.
+
+    Closing instead would leave it waiting for its timeout while the server is silent, and on
+    macOS even while data arrives."""
     try:
         stream = response.extensions.get('network_stream')
         sock = stream.get_extra_info('socket') if stream else None
-        if sock is not None:
-            socket.socket.shutdown(sock, socket.SHUT_RDWR)      # the plain call: TLS state belongs to the reader
-    except (OSError, ValueError, TypeError):
-        pass        # already closed
+        if sock is None:
+            return False
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)      # the plain call: TLS state belongs to the reader
+    except OSError:
+        pass        # already closed by the other side: nothing waits
+    except (ValueError, TypeError):
+        return False
+    return True
 
 
 def coalesce(segments: list[Segment]) -> list[Segment]:

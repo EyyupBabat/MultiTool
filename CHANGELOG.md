@@ -2,7 +2,7 @@
 
 ## MultiTool 3.8.2 — 28 Aralık 2026
 
-- **Düzeltme:** Sunucu veri göndermeyi kestiğinde (macOS'ta her zaman) duraklatma, iptal ve kapanış 20 saniyeye kadar
+- **Düzeltme:** Sunucu susunca ya da yanıt vermeyince (macOS'ta her zaman) duraklatma, iptal ve kapanış 20 saniyeye kadar
   bekliyordu; artık hemen bırakıyor.
 - Testler macOS, Windows ve yavaş makinelerde de aynı sonucu verecek şekilde düzenlendi.
 
