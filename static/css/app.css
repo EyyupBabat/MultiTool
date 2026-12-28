@@ -1021,7 +1021,8 @@ progress.bar-thin { height: 6px; }
   .view { padding: 24px; }
   .statusbar { margin: 16px -24px 0; padding: 10px 24px; }
   .new-grid { grid-template-columns: 1fr; }
-  .view-transcripts { grid-template-columns: 240px minmax(0, 1fr); }
+  .view-transcripts { grid-template-columns: 296px minmax(0, 1fr); }
+  .model-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .detail { padding: 24px; }
   .toolbar .search input { width: 150px; }
 }
@@ -1367,3 +1368,48 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 @media (max-width: 1000px) { .commandbar .btn-ghost span { display: none; } }
 .lib-row .icon-btn { position: absolute; right: 4px; top: 50%; translate: 0 -50%; margin: 0; background: var(--surface-3); }
 .lib-title { overflow-wrap: anywhere; }
+
+/* transcript library: the head never leaves its column, a row shows what makes it different */
+.library { container-type: inline-size; padding: 28px 16px 16px 20px; }
+.library-head h1 { min-width: 0; white-space: nowrap; }
+.library-head .btn { flex: none; }
+@container (max-width: 254px) {
+  .library-head .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .library-head .btn { width: 36px; padding: 0; justify-content: center; }
+}
+.library-export { margin: 6px 0 4px -6px; padding: 0 8px; }
+.lib-open { align-items: flex-start; }
+.lib-icon { margin-top: 2px; }
+.lib-text { gap: 2px; flex: 1; }
+.lib-title { text-wrap: pretty; }
+.lib-meta { display: flex; }
+.lib-series { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lib-when { flex: none; }
+.lib-series:not([hidden]) + .lib-when::before { content: "·"; margin: 0 5px; }
+.lib-row:is(:hover, :focus-within) .lib-meta, .lib-row:has(.icon-btn[aria-expanded="true"]) .lib-meta { padding-right: 26px; }
+.lib-row .icon-btn { top: auto; bottom: 5px; right: 5px; translate: none; width: 26px; height: 26px; }
+@media (max-width: 860px) { .view-transcripts { grid-template-columns: 248px minmax(0, 1fr); } }
+
+/* downloads: a long list name gives way, its number does not */
+.dl-title > .dl-badge-group { gap: 6px; max-width: 220px; }
+.dl-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dl-group-count { flex: none; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.dl-row[data-status="cancelled"] :is(.dl-conn, .dl-where, .dl-frags, .dl-limit),
+.dl-row[data-status="cancelled"][data-empty="true"] .dl-size { display: none; }
+#set-folder:placeholder-shown { font-family: inherit; font-size: 13px; }
+.dl-row:is([data-status="failed"], [data-status="cancelled"][data-empty="true"]) .dl-msg::before { content: none; }
+.check > input[type="checkbox"] {
+  appearance: none; flex: none; width: 17px; height: 17px; border: 1.6px solid var(--border-strong); border-radius: 6px;
+  background: var(--surface-2); display: grid; place-items: center; cursor: pointer;
+}
+.check > input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.check > input[type="checkbox"]:checked::after {
+  content: ""; width: 9px; height: 5px; border: solid var(--on-accent); border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px, -1px);
+}
+
+/* narrow text card: icons keep the tools on one line (the names stay for screen readers) */
+.transcript-card { container-type: inline-size; }
+@container (max-width: 540px) {
+  :is(#copy-button, #edit-button) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(#copy-button, #edit-button) { width: 36px; padding: 0; justify-content: center; }
+}

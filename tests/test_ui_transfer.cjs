@@ -756,3 +756,13 @@ test('lecture list: selection, notes and batch body', async () => {
   assert.equal(looksLikeList('https://x.example/1\nhttps://x.example/2'), true);
   assert.ok(LIST_FILE.test('Lİnk.md') && !LIST_FILE.test('ders.mp4'));
 });
+
+test('transcript library: a shared series name moves out of the way of the lesson', async () => {
+  const { seriesOf, splitTitle } = await load('logic/library.js');
+  const titles = ['İnanç - Hafta 01 - Giriş', 'İnanç - Hafta 02 - Bilgi', 'Tek - Kayıt', 'Düz ad', 'İnanç - '];
+  const series = seriesOf(titles);
+  assert.deepEqual([...series], ['İnanç']);
+  assert.deepEqual(splitTitle(titles[0], series), { name: 'Hafta 01 - Giriş', series: 'İnanç' });
+  assert.deepEqual(splitTitle(titles[2], series), { name: 'Tek - Kayıt', series: '' });
+  assert.deepEqual(splitTitle('Düz ad', series), { name: 'Düz ad', series: '' });
+});

@@ -80,7 +80,7 @@ class SecurityTests(IsolatedApp):
         import tomllib
         health = (await self.client.get('/api/health')).json()
         self.assertEqual(health['app'], 'multitool')
-        self.assertEqual(health['version'], '3.8.2')
+        self.assertEqual(health['version'], '3.8.3')
         self.assertEqual(health['version'], VERSION)
         self.assertEqual(main.app.version, VERSION)
         self.assertEqual(tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['version'], VERSION)

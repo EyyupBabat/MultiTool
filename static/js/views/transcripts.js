@@ -8,7 +8,8 @@ import { confirmDialog, promptDialog } from '../components/dialogs.js';
 import { pickFolder } from '../components/folder-picker.js';
 import { menuButton } from '../components/menu.js';
 import { toast, toastError } from '../components/toast.js';
-import { formatBytes, formatClock, formatDate, formatEta, formatPercent, formatSpeed } from '../format.js';
+import { formatBytes, formatClock, formatDate, formatDuration, formatEta, formatPercent, formatSpeed } from '../format.js';
+import { seriesOf, splitTitle } from '../logic/library.js';
 import { MODELS } from '../logic/settings.js';
 import { markOffline, setBadge } from '../sidebar.js';
 import { state } from '../state.js';
@@ -55,7 +56,9 @@ function createLibraryRow(job) {
   const row = { job, signature: '' };
   row.glyph = h('span', { class: 'lib-icon' }, icon('transcript'));
   row.title = h('span', { class: 'lib-title' });
-  row.meta = h('span', { class: 'lib-meta' });
+  row.series = h('span', { class: 'lib-series', hidden: true });
+  row.when = h('span', { class: 'lib-when' });
+  row.meta = h('span', { class: 'lib-meta' }, row.series, row.when);
   row.open = h('button', { type: 'button', class: 'lib-open' }, row.glyph, h('span', { class: 'lib-text' }, row.title, row.meta));
   row.open.addEventListener('click', () => navigateTo({ view: 'transcripts', job: row.job.id }));
   row.more = menuButton('Kayıt işlemleri', () => libraryEntries(row.job));
@@ -63,10 +66,11 @@ function createLibraryRow(job) {
   return row;
 }
 
-function updateLibraryRow(row, job) {
+function updateLibraryRow(row, job, allSeries) {
   row.job = job;
   const selected = local.current?.id === job.id;
-  const signature = JSON.stringify([job.title, job.status, job.created_at, job.options?.action, selected]);
+  const { name, series } = splitTitle(titleOf(job), allSeries);
+  const signature = JSON.stringify([job.title, series, job.status, job.created_at, job.duration, job.options?.action, selected]);
   if (signature === row.signature) return;
   row.signature = signature;
   const active = JOB_ACTIVE.has(job.status);
@@ -76,8 +80,13 @@ function updateLibraryRow(row, job) {
   row.el.dataset.status = job.status;
   setIcon(row.glyph.querySelector('svg'), active ? 'loader' : JOB_FAILED.has(job.status) ? 'alert' : job.options?.action === 'download' ? 'download' : 'transcript');
   row.glyph.classList.toggle('spin', active);
-  setText(row.title, titleOf(job));
-  setText(row.meta, [formatDate(job.created_at), JOB_STATUS[job.status] || job.status].filter(Boolean).join(' · '));
+  setText(row.title, name);
+  row.open.title = titleOf(job);
+  setText(row.series, series);
+  setHidden(row.series, !series);
+  // Nearly every record is finished: its length says more than "Tamamlandı".
+  const last = job.status === 'completed' ? formatDuration(job.duration) : '';
+  setText(row.when, [formatDate(job.created_at), last || JOB_STATUS[job.status] || job.status].filter(Boolean).join(' · '));
   row.more.setAttribute('aria-label', `${titleOf(job)} işlemleri`);
 }
 
@@ -95,10 +104,11 @@ function renderLibrary() {
   const keep = new Set(jobs.map(job => job.id));
   for (const [id, row] of libraryRows) if (!keep.has(id)) { row.el.remove(); libraryRows.delete(id); }
   let previous = null;
+  const series = seriesOf(state.jobs.map(titleOf));
   for (const job of jobs) {
     let row = libraryRows.get(job.id);
     if (!row) { row = createLibraryRow(job); libraryRows.set(job.id, row); }
-    updateLibraryRow(row, job);
+    updateLibraryRow(row, job, series);
     const expected = previous ? previous.nextSibling : list.firstChild;
     if (row.el !== expected) list.insertBefore(row.el, expected);
     previous = row.el;

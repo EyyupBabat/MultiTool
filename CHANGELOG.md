@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## MultiTool 3.8.3 — 28 Aralık 2026
+
+- **Transkript listesi:** "+ Yeni" düğmesi dar pencerede sütunundan taşmıyor. Aynı dersin kayıtlarında önce haftası ve konusu
+  yazıyor, dersin adı altta; "Tamamlandı" yerine kaydın süresi görünüyor. "⋯" düğmesi adın üstüne binmiyor.
+- **İndirmeler:** Uzun liste adı kısalıyor, sırası (`58/58`) hep görünüyor. İptal edilenlerde boş bilgi ve yanıltıcı
+  "Kaydedilecek yeri seç" yazısı kalktı.
+- Dar pencerede metin araçları tek satırda, modeller yan yana; onay kutuları her yerde aynı görünümde.
+
 ## MultiTool 3.8.2 — 28 Aralık 2026
 
 - **Düzeltme:** Sunucu susunca ya da yanıt vermeyince (macOS'ta her zaman) duraklatma, iptal ve kapanış 20 saniyeye kadar

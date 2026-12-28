@@ -122,7 +122,9 @@ function createRow(record) {
   row.tag = h('span', { class: 'tag', hidden: true });
   row.queue = h('span', { class: 'badge', dataset: { tone: 'accent' }, hidden: true });
   row.badges = h('span', { class: 'dl-badges' });
-  row.group = h('span', { class: 'badge dl-badge-group', hidden: true });
+  row.groupName = h('span', { class: 'dl-group-name' });
+  row.groupCount = h('span', { class: 'dl-group-count' });
+  row.group = h('span', { class: 'badge dl-badge-group', hidden: true }, row.groupName, row.groupCount);
   row.extras = h('span', { class: 'dl-badges dl-extras', hidden: true });
   row.bar = createSegbar();
   row.size = h('span', { class: 'dl-size' });
@@ -199,7 +201,8 @@ function updateRow(row, record) {
   const tag = group ? '' : [SOURCE_LABELS[record.source], record.kind === 'media' ? 'Medya' : ''].filter(Boolean).join(' · ');
   setText(row.tag, tag);
   setHidden(row.tag, !row.tag.textContent);
-  setText(row.group, group);
+  setText(row.groupName, record.group?.title || '');
+  setText(row.groupCount, group && record.group.total ? `${record.group.index}/${record.group.total}` : '');
   row.group.title = group;
   setHidden(row.group, !group);
   const extras = status === 'completed' ? extraLabels(record) : [];
@@ -212,6 +215,7 @@ function updateRow(row, record) {
 
   const total = Number(record.total_bytes) > 0 ? record.total_bytes : null;
   const done = record.downloaded_bytes || 0;
+  row.el.dataset.empty = String(!done);
   setText(row.size, status === 'completed'
     ? formatBytes(total ?? done)
     : total ? `${formatBytes(done)} / ${formatBytes(total)}` : `${formatBytes(done)} / ?`);
@@ -233,7 +237,8 @@ function updateRow(row, record) {
   setText(row.where, folder ? `${status === 'completed' ? 'Kaydedildi' : 'Kaydedilecek yer'}: ${shortPath(folder)}` : '');
   row.where.title = record.saved_path || folder;
   setHidden(row.where, !folder);
-  const message = record.awaiting_folder ? 'Kaydedilecek yeri seç; seçince indirme başlar.'
+  const awaiting = Boolean(record.awaiting_folder) && !FAILED_STATUSES.has(status);
+  const message = awaiting ? 'Kaydedilecek yeri seç; seçince indirme başlar.'
     : FAILED_STATUSES.has(status) ? (record.error || record.message)
     : status === 'merging' ? (record.message || 'Parçalar birleştiriliyor')
     : status === 'completed' ? '' : (record.message || '');
@@ -241,7 +246,7 @@ function updateRow(row, record) {
   row.msg.title = message || '';
   setHidden(row.msg, !message);
   row.msg.classList.toggle('danger', status === 'failed');
-  row.msg.classList.toggle('dl-await', Boolean(record.awaiting_folder));
+  row.msg.classList.toggle('dl-await', awaiting);
 
   const percent = progressPercent(record);
   setText(row.percent, percent === null ? '—' : formatPercent(percent));
