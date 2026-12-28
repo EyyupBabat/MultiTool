@@ -138,3 +138,5 @@ Sürüm geçmişi: [CHANGELOG.md](CHANGELOG.md)
 
 MultiTool; [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), FFmpeg, FastAPI ve httpx ile çalışır.
+
+Geliştiren: [**Eyyüp Babat**](https://github.com/EyyupReis)
