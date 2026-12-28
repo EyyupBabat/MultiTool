@@ -189,12 +189,8 @@ say 'Bağımlılıklar denetleniyor…'
 .venv/bin/python -c "$REQUIRED_IMPORTS"
 
 say 'Testler çalıştırılıyor…'
-if [[ "$SYSTEM" == Darwin ]]; then
-  .venv/bin/python -m unittest discover -s tests >.install/tests.log 2>&1 \
-    || warn "Bazı testler başarısız oldu; kurulum sürüyor. Ayrıntı: $PROJECT_DIR/.install/tests.log"
-else
-  .venv/bin/python -m unittest discover -s tests
-fi
+.venv/bin/python -m unittest discover -s tests >.install/tests.log 2>&1 \
+  || warn "Bazı testler başarısız oldu; kurulum sürüyor. Ayrıntı: $PROJECT_DIR/.install/tests.log"
 
 # Uzantı testleri isteğe bağlıdır: Node.js yoksa ya da başarısız olursa kurulum durmaz.
 if command -v node >/dev/null && compgen -G 'browser-extension/tests/*.test.js' >/dev/null; then

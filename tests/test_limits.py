@@ -352,6 +352,18 @@ class LongListTests(unittest.TestCase):
         self.assertEqual(jobs, [])
         self.assertEqual(set(self.states(manager)) - {'probing', 'downloading'}, {'queued'})
 
+    def test_a_reason_for_waiting_may_change_while_it_is_told(self):
+        answers = iter([5, 0] * 50)
+        manager = self.manager(lambda *a, **k: 'is', lambda: next(answers))
+        self.addCleanup(manager.shutdown)
+        with patch.object(captions.cooldown, 'steps', (300.0,)), patch.object(manager, '_youtube_ready', return_value=False):
+            for _ in range(manager_module.WHISPER_AFTER):
+                captions.cooldown.try_now()
+                captions.cooldown.refused()
+            self.fill(manager, 1)
+            for _ in range(10):
+                manager.list()
+
     def test_the_speech_to_text_job_saves_its_text_into_the_folder(self):
         from app.main import make_transcriber
         from app.store import Store

@@ -355,7 +355,8 @@ class DownloadManager:
         result['queue_position'] = positions.get(record['id'])
         result['waiting_for'] = self._waiting_for(record)
         if result['waiting_for']:
-            result['message'] = BOT_WAITING if result['waiting_for'] == 'bot' else LIMIT_WAITING[self._busy_lane(record)]
+            result['message'] = BOT_WAITING if result['waiting_for'] == 'bot' else \
+                LIMIT_WAITING['pages' if ytinfo.pages.active else 'captions']
         result['elapsed_seconds'] = round(elapsed, 1)
         # While running, wait half a second before showing an average (first samples are noisy);
         # a finished download always reports its real average, even a very fast one.

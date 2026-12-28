@@ -115,9 +115,10 @@
 - Denenmedi: macOS, Windows kurucusu (`setup.cmd`), GitHub Actions, uzantının yeni sürümü gerçek tarayıcıda.
 
 ## 28 Aralık 2026 — 3.8.1
-- Linux: 324 Python, 32 arayüz, 105 uzantı testi geçti. Wine altında Windows Python 3.12.10: 318 test geçti (27'si platforma bağlı atlandı).
-- Gerçek YouTube: 3.8.0'da sırada kalan 2 video bitti (20/20). Altyazı sunucusu aynı bağlantıyı 1,5 saatten uzun süre sonra da
-  reddediyordu; ikisi de sesten yazıya döküldü, liste üyesinin metni klasöre `020 - ….txt` olarak kaydedildi.
+- Linux: 325 Python, 32 arayüz, 105 uzantı testi geçti. Wine altında Windows Python 3.12.10: 319 test koştu: 292'si geçti, 27'si platforma bağlı atlandı.
+- Gerçek YouTube: 3.8.0'da sırada kalan 2 videonun da metni alındı. Altyazı sunucusu aynı bağlantıyı 1,5 saatten uzun süre sonra da
+  reddediyordu; ikisi de sesten yazıya döküldü (deneme için `small` model, dil `en`). 020 listede kendiliğinden bitti ve klasöre
+  kaydedildi; 001 silinip Whisper açık olarak elle yeniden eklendi.
 - Fazla bağlantıyı 403, 429, 503, 200 (HTML sayfası) ya da kopmayla reddeden yerel sunucu: indirme bayt bayt doğru tamamlanıyor.
   3.8.0 bu testte 403 ve 200 yanıtlarında hataya düşüyordu.
 - Denenmedi: macOS, Windows kurucusu, GitHub Actions, uzantı 3.8.0 gerçek tarayıcıda.
