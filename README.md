@@ -45,7 +45,7 @@ Gerekenler: `git`, `uv`, `ffmpeg` ve Chromium tabanlı bir tarayıcı (Chrome, B
 
 ```bash
 sudo pacman -S --needed git uv ffmpeg   # Arch; diğerlerinde eksik olanı kurucu söyler
-git clone https://github.com/EyyupReis/MultiTool.git
+git clone https://github.com/EyyupBabat/MultiTool.git
 cd MultiTool
 bash setup.sh
 ```
@@ -148,4 +148,4 @@ Sürüm geçmişi: [CHANGELOG.md](CHANGELOG.md)
 MultiTool; [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), FFmpeg, FastAPI ve httpx ile çalışır.
 
-Geliştiren: [**Eyyüp Babat**](https://github.com/EyyupReis)
+Geliştiren: [**Eyyüp Babat**](https://github.com/EyyupBabat)
