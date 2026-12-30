@@ -23,7 +23,7 @@ Hesap, API anahtarı veya abonelik gerekmez.
 ## Neler yapabilir?
 
 - **Çok bağlantılı, bölümlü indirme:** dosya parçalara bölünür (varsayılan 8, en çok
-  16 bağlantı) ve parçalar aynı anda indirilir; biten bağlantı kalan en büyük parçayı devralır.
+  16 bağlantı; otomatik ayar hız arttıkça 24’e çıkar) ve parçalar aynı anda indirilir; biten bağlantı kalan en büyük parçayı devralır.
 - **Duraklat / devam et:** indirmeler uygulama kapanıp açılsa bile kaldığı yerden sürer.
 - **Tarayıcı indirmelerini devralma:** uzantı, tarayıcıda başlayan indirmeyi MultiTool'a
   aktarır (çerez ve oturum bilgisiyle). Bir şey ters giderse indirme tarayıcıda devam eder;
