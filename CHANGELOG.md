@@ -7,6 +7,7 @@
 - **Yeni simge:** Gül zeminde aynı ok ve ses dalgası, düz renk. Küçük boyutta ayrı, sade çizim.
 - **Ahto:** Boş ekranlarda bekleyen ahtapot. Ayarlar > Görünüm'den gizlenir.
 - **Okunurluk:** Silme düğmesinin yazısı, açık anahtarın topuzu ve soluk yazılar daha belirgin.
+- **Dar pencere:** 380 piksele kadar hiçbir düğme ekran dışında kalmıyor; satırdaki bilgiler üst üste binmiyor.
 - Uzantı 3.9.0: yalnız görünümü değişti; tarayıcıyı bir kez yeniden başlat.
 
 ## MultiTool 3.8.3 — 28 Aralık 2026

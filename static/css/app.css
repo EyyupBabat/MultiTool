@@ -1434,3 +1434,31 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   :is(#copy-button, #edit-button) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   :is(#copy-button, #edit-button) { width: 36px; padding: 0; justify-content: center; }
 }
+
+/* narrow window (down to 380 px): everything wraps or scrolls inside its own box, nothing leaves the screen */
+.dl-meta { overflow: hidden; }
+@media (max-width: 760px) {
+  .toolbar, .toolbar-end { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .segmented > button { flex: none; }
+  .toolbar .search { flex: 1 1 160px; }
+  .toolbar .search input { width: 100%; }
+  .statusbar { flex-wrap: wrap; gap: 8px; }
+  .statusbar-stats { gap: 14px; }
+  .grp-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .new-grid { grid-template-columns: minmax(0, 1fr); }
+  .new-grid > * { min-width: 0; }
+  .model-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+}
+@media (max-width: 560px) {
+  .view-downloads .view-head { flex-direction: column; align-items: flex-start; }
+  .commandbar { justify-content: flex-start; }
+  .banner { flex-wrap: wrap; }
+  .banner-text { flex: 1 1 180px; }
+  .dl-row { grid-template-columns: 17px 38px minmax(0, 1fr) auto; row-gap: 8px; }
+  .dl-row .dl-main, .dl-row:not([data-status="downloading"], [data-status="probing"], [data-status="completed"]) .dl-main { grid-column: 3 / -1; }
+  .dl-row .dl-stats { grid-column: 1 / 4; grid-row: 2; flex-direction: row; justify-content: flex-start; gap: 10px; text-align: left; }
+  .dl-row .dl-actions { grid-column: 4; grid-row: 2; }
+  .view-transcripts { grid-template-columns: minmax(0, 1fr); }
+  .field-row { grid-template-columns: minmax(0, 1fr); }
+}
