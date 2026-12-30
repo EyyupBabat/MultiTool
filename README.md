@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="assets/multitool.svg" width="112" alt="MultiTool simgesi">
-
-# MultiTool
+<h1>
+<picture>
+<source media="(prefers-color-scheme: light)" srcset="assets/dilersen-gunduz.svg">
+<img src="assets/dilersen-gece.svg" width="100%" alt="MultiTool">
+</picture>
+</h1>
 
 **İndirme yöneticisi ve çevrimdışı transkripsiyon, tek uygulamada.**
 
@@ -45,7 +48,7 @@ Gerekenler: `git`, `uv`, `ffmpeg` ve Chromium tabanlı bir tarayıcı (Chrome, B
 
 ```bash
 sudo pacman -S --needed git uv ffmpeg   # Arch; diğerlerinde eksik olanı kurucu söyler
-git clone https://github.com/EyyupBabat/MultiTool.git
+git clone https://github.com/dilersen/MultiTool.git
 cd MultiTool
 bash setup.sh
 ```
@@ -149,3 +152,5 @@ MultiTool; [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), FFmpeg, FastAPI ve httpx ile çalışır.
 
 Geliştiren: [**Eyyüp Babat**](https://github.com/EyyupBabat)
+
+**Bir [Dilersen](https://github.com/dilersen) işi**
