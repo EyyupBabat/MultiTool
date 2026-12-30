@@ -40,7 +40,7 @@
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
     .root {
-      --bg: #1b1e1f; --surface: #232627; --surface-2: #2d3133; --border: #363b3d;
+      --bg: #232627; --surface: #2d3133; --surface-2: #363c3e; --border: #444b4d;
       --text: #edf2ee; --muted: #a9b7b4; --success: #93cdbb; --danger: #f87171;
       --accent: #93cdbb;
       font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Noto Sans", sans-serif;

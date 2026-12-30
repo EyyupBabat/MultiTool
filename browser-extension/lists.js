@@ -52,7 +52,7 @@
   const STYLE = `
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
-    .root { --surface: #232627; --surface-2: #2d3133; --border: #363b3d; --text: #edf2ee; --muted: #a9b7b4;
+    .root { --surface: #2d3133; --surface-2: #363c3e; --border: #444b4d; --text: #edf2ee; --muted: #a9b7b4;
       --accent: #93cdbb; color: var(--text);
       font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Noto Sans", sans-serif; }
     button, select { font: inherit; }
