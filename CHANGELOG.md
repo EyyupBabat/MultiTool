@@ -2,7 +2,7 @@
 
 ## MultiTool 3.9.0 — 30 Aralık 2026
 
-- **Yeni görünüm:** MultiTool artık Dilersen ailesinin renklerinde: kömür zemin, adaçayı düğmeler, kendi rengi gül. Açık tema da
+- **Yeni görünüm:** MultiTool artık Dilersen ailesinin renklerinde: kömür zemin, adaçayı düğmeler, kendi rengi altın sarısı. Açık tema da
   aynı renklerden. Yazı tipi Onest, programla birlikte gelir.
 - **Yeni simge:** Gül zeminde aynı ok ve ses dalgası, düz renk. Küçük boyutta ayrı, sade çizim.
 - **Ahto:** Boş ekranlarda bekleyen ahtapot. Ayarlar > Görünüm'den gizlenir.
