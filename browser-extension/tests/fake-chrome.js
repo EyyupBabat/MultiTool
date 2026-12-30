@@ -59,7 +59,7 @@ export function createFakeChrome({nativeReply = {ok: true}, cookies = [], tabs =
         log('runtime.sendMessage', message);
         return {};
       },
-      getManifest: () => ({version: '3.8.0'}),
+      getManifest: () => ({version: '3.9.0'}),
       getURL: (path) => `chrome-extension://lebhcafakliahpambbkdkdeocmjiehlk/${path}`,
     },
     storage: {

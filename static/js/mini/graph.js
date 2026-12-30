@@ -64,10 +64,10 @@ export function createSpeedGraph(canvas, labels) {
     labels.empty.hidden = samples.length > 1;
     if (geo.points.length < 2) return;
 
-    const line = '#14b85f';
+    const line = '#93cdbb';
     const area = ctx.createLinearGradient(0, 0, 0, height);
-    area.addColorStop(0, 'rgba(20, 184, 95, 0.32)');
-    area.addColorStop(1, 'rgba(20, 184, 95, 0)');
+    area.addColorStop(0, 'rgba(147, 205, 187, 0.32)');
+    area.addColorStop(1, 'rgba(147, 205, 187, 0)');
 
     const path = new Path2D();
     geo.points.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));

@@ -5,7 +5,7 @@ import { get, post, put } from '../api.js';
 import { byId, setHidden } from '../dom.js';
 
 const THEME_KEY = 'multitool-theme';
-const META_COLORS = { dark: '#0f0f12', light: '#f6f6f7' };
+const META_COLORS = { dark: '#1b1e1f', light: '#f4f7f5' };
 const SCREENS = ['screen-loading', 'screen-message', 'screen-progress', 'screen-done', 'screen-add', 'screen-folder', 'screen-list', 'screen-group', 'screen-confirm'];
 
 export function showScreen(id) {

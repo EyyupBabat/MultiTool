@@ -5,6 +5,7 @@
   try {
     var saved = localStorage.getItem('multitool-theme') || localStorage.getItem('transkript-theme');
     if (saved === 'light') theme = 'light';
+    if (localStorage.getItem('multitool-ahto') === 'off') document.documentElement.dataset.ahto = 'off';
   } catch (error) { /* storage unavailable */ }
   document.documentElement.dataset.theme = theme;
 })();

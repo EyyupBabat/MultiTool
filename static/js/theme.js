@@ -5,7 +5,7 @@ import { byId, setIcon } from './dom.js';
 import { emit, state, updateSettings } from './state.js';
 
 const STORAGE_KEY = 'multitool-theme';
-const META_COLORS = { dark: '#0f0f12', light: '#f6f6f7' };
+const META_COLORS = { dark: '#1b1e1f', light: '#f4f7f5' };
 
 export function currentTheme() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -29,6 +29,14 @@ export function applyTheme(theme) {
 export function setTheme(theme) {
   applyTheme(theme);
   updateSettings({ ui: { theme: currentTheme() } });
+}
+
+export const currentAhto = () => (document.documentElement.dataset.ahto === 'off' ? 'off' : 'on');
+
+/** Shows or hides the mascot on empty screens; a per-window look, so it stays in localStorage. */
+export function setAhto(value) {
+  document.documentElement.dataset.ahto = value === 'off' ? 'off' : 'on';
+  try { localStorage.setItem('multitool-ahto', currentAhto()); } catch { /* ignore */ }
 }
 
 export function initTheme() {

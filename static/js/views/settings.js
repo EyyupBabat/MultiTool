@@ -18,7 +18,7 @@ import {
   FILENAME_STYLES, AUDIO_FORMATS, LANGUAGES, MODELS, PROFILES, SPONSORBLOCK, VIDEO_FORMATS, YOUTUBE_BROWSERS, VIDEO_HEIGHTS, clampInt, parseExtensions, transcribePayload,
 } from '../logic/settings.js';
 import { on, state, updateSettings } from '../state.js';
-import { currentTheme, setTheme } from '../theme.js';
+import { currentAhto, currentTheme, setAhto, setTheme } from '../theme.js';
 
 const el = id => byId(id);
 let kindControl = null;
@@ -242,6 +242,7 @@ export function initSettingsView() {
   fillSelect(el('set-profile'), PROFILES);
   kindControl = segmented(el('set-kind'), { onChange: value => save({ download: { media_kind: value } }) });
   themeControl = segmented(el('set-theme'), { onChange: value => setTheme(value) });
+  segmented(el('set-ahto'), { onChange: value => setAhto(value) }).set(currentAhto());
 
   el('set-connections').addEventListener('input', event => {
     setText(el('set-connections-out'), event.target.value);

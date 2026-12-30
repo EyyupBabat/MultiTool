@@ -1,15 +1,15 @@
 :root {
-  --bg: #0f0f12;
-  --surface: #17171b;
-  --surface-2: #1e1e23;
-  --border: #27272d;
-  --text: #f1f1f3;
-  --muted: #a3a3ad;
-  --accent-a: #14b85f;
-  --accent-b: #3fd985;
-  --accent: #14b85f;
-  --on-accent: #04160b;
-  --success: #3fd985;
+  --bg: #1b1e1f;
+  --surface: #232627;
+  --surface-2: #2d3133;
+  --border: #363b3d;
+  --text: #edf2ee;
+  --muted: #a9b7b4;
+  --accent-a: #93cdbb;
+  --accent-b: #93cdbb;
+  --accent: #93cdbb;
+  --on-accent: #232627;
+  --success: #93cdbb;
   --danger: #f87171;
   color-scheme: dark;
 }
@@ -202,7 +202,7 @@ svg {
 
 .toggle input:checked + .switch::after {
   transform: translateX(14px);
-  background: #fff;
+  background: var(--on-accent);
 }
 
 .toggle input:focus-visible + .switch {

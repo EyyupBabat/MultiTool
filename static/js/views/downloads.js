@@ -482,6 +482,7 @@ export function render() {
   setHidden(list, empty);
   if (empty) {
     const filtered = all.length > 0;
+    byId('dl-empty').querySelector('.empty-art').classList.toggle('dusunuyor', filtered);
     setText(byId('dl-empty-title'), filtered ? 'Bu filtreyle eşleşen indirme yok' : 'Henüz indirme yok');
     setText(byId('dl-empty-text'), filtered
       ? 'Başka bir kategori ya da durum seçebilir veya aramayı temizleyebilirsin.'

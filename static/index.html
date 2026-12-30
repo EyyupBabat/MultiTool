@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0f0f12">
+  <meta name="theme-color" content="#1b1e1f">
   <title>MultiTool</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <script src="/static/js/theme-boot.js"></script>
@@ -232,7 +232,7 @@
       <div class="dl-list-wrap">
         <div class="dl-list" id="dl-list" role="list" aria-label="İndirme listesi"></div>
         <div class="empty" id="dl-empty" hidden>
-          <div class="empty-art"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></div>
+          <div class="empty-art ahto"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></div>
           <h2 id="dl-empty-title">Henüz indirme yok</h2>
           <p id="dl-empty-text">Yukarıya bir bağlantı yapıştır. Tarayıcı uzantısı eklendiyse indirmeler buraya kendiliğinden gelir.</p>
         </div>
@@ -275,7 +275,7 @@
 
       <div class="detail-pane">
         <div class="empty" id="detail-empty">
-          <div class="empty-art"><svg class="i" aria-hidden="true"><use href="#i-transcript"/></svg></div>
+          <div class="empty-art ahto"><svg class="i" aria-hidden="true"><use href="#i-transcript"/></svg></div>
           <h2>Bir transkript seç</h2>
           <p>Soldaki kütüphaneden bir kayıt aç ya da yeni bir ders kaydını yazıya dök.</p>
           <a class="btn btn-secondary" href="?view=new" data-nav="new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Yeni transkript</span></a>
@@ -776,9 +776,17 @@
               <button type="button" role="radio" data-value="light" aria-checked="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Açık</button>
             </div>
           </div>
+          <div class="setting">
+            <div class="setting-text"><span class="label" id="set-ahto-label">Ahto</span><p>Boş ekranlarda duran ahtapot.</p></div>
+            <div class="segmented segmented-sm" id="set-ahto" role="radiogroup" aria-labelledby="set-ahto-label">
+              <button type="button" role="radio" data-value="on" aria-checked="true">Göster</button>
+              <button type="button" role="radio" data-value="off" aria-checked="false">Gizle</button>
+            </div>
+          </div>
         </section>
 
         <p class="about">MultiTool <span id="about-version">3.0.0</span> · faster-whisper, FFmpeg ve yt-dlp ile çalışır. Kayıtların ve metinlerin bilgisayarında kalır. Otomatik transkripsiyon hatasız değildir; önemli bölümleri kayıttan kontrol et.</p>
+        <p class="imza"><svg viewBox="0 0 68 100" aria-hidden="true"><path fill-rule="evenodd" d="M0,64C0,46.33 14.33,32 32,32L49,32L49,4L68,4L68,96L21,96L0,75ZM19.5,64C19.5,70.904 25.096,76.5 32,76.5C38.903999999999996,76.5 44.5,70.904 44.5,64C44.5,57.096000000000004 38.903999999999996,51.5 32,51.5C25.096,51.5 19.5,57.096000000000004 19.5,64Z"/></svg>Bir Dilersen işi</p>
       </div>
     </section>
   </main>

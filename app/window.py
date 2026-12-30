@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BAR = 40
 EDGE = 6
 THEMES = {
-    'dark': {'bar': '#0f0f12', 'text': '#d6d6db', 'border': '#27272d', 'hover': '#2a2a31', 'page': '#0f0f12'},
-    'light': {'bar': '#f6f6f7', 'text': '#2b2b31', 'border': '#d4d4da', 'hover': '#e5e5e9', 'page': '#f6f6f7'},
+    'dark': {'bar': '#1b1e1f', 'text': '#cbd8d3', 'border': '#363b3d', 'hover': '#3a4042', 'page': '#1b1e1f'},
+    'light': {'bar': '#f4f7f5', 'text': '#232627', 'border': '#d3dcd8', 'hover': '#dce4e0', 'page': '#f4f7f5'},
 }
 # The page tells its theme through the console (there is no other channel and none is needed).
 THEME_SCRIPT = """(() => {
